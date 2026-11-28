@@ -1,4 +1,3 @@
-const { join } = require("path");
 const Team = require("../models/Team");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
@@ -63,6 +62,7 @@ const getMyTeams = async (req, res) => {
     } else if (role === "athlete") {
       // Find teams this athlete belongs to
       teams = await Team.find({ athletes: userId })
+        .select("-joinCode -trainingGroups")
         .populate("coach", "firstName lastName email")
         .sort({ createdAt: -1 });
     } else {
@@ -189,6 +189,9 @@ const getTeamById = async (req, res) => {
 
     if (!isCoach) {
       delete teamData.joinCode;
+      teamData.trainingGroups = (teamData.trainingGroups || [])
+        .filter((group) => group.athletes.some((id) => String(id) === String(req.user._id)))
+        .map(({ _id, name }) => ({ _id, name }));
     }
 
     return res.status(200).json({
@@ -205,9 +208,51 @@ const getTeamById = async (req, res) => {
   }
 };
 
+const saveTrainingGroups = async (req, res) => {
+  const { id } = req.params;
+  const { groups, revision } = req.body ?? {};
+  if (!mongoose.isObjectIdOrHexString(id) || !Array.isArray(groups) || groups.length > 50 ||
+      typeof revision !== "string" || !Number.isFinite(Date.parse(revision))) {
+    return res.status(400).json({ message: "Invalid training group request." });
+  }
+  const team = await Team.findOne({ _id: id, coach: req.user._id })
+    .populate("athletes", "role");
+  if (!team) return res.status(404).json({ message: "Team not found." });
+
+  const roster = new Set(team.athletes.filter((athlete) => athlete.role === "athlete").map(({ _id }) => String(_id)));
+  const names = new Set();
+  const members = new Set();
+  const groupIds = new Set(team.trainingGroups.map(({ _id }) => String(_id)));
+  const usedIds = new Set();
+  for (const group of groups) {
+    const name = typeof group?.name === "string" ? group.name.trim() : "";
+    if (!name || name.length > 60 || names.has(name.toLowerCase()) || !Array.isArray(group.athletes) ||
+        (group._id !== undefined && (!groupIds.has(group._id) || usedIds.has(group._id)))) {
+      return res.status(400).json({ message: "Use a unique name of 1–60 characters for each group." });
+    }
+    names.add(name.toLowerCase());
+    usedIds.add(group._id);
+    for (const athlete of group.athletes) {
+      if (!roster.has(athlete) || members.has(athlete)) {
+        return res.status(400).json({ message: "Each group member must be a current athlete in only one group." });
+      }
+      members.add(athlete);
+    }
+  }
+
+  const updated = await Team.findOneAndUpdate(
+    { _id: team._id, coach: req.user._id, updatedAt: new Date(revision) },
+    { $set: { trainingGroups: groups.map(({ _id, name, athletes }) => ({ ...(_id && { _id }), name, athletes })) } },
+    { new: true, runValidators: true }
+  ).select("trainingGroups updatedAt");
+  if (!updated) return res.status(409).json({ message: "The team changed. Reopen it before saving groups again." });
+  return res.json(updated);
+};
+
 module.exports = {
   createTeam,
   getMyTeams,
   joinTeam,
-  getTeamById
+  getTeamById,
+  saveTrainingGroups
 };

@@ -4,21 +4,33 @@ import UserManagement from "./pages/UserManagement";
 import Dashboard from "./pages/Dashboard";
 import Signup from "./pages/Signup";
 import Teams from "./pages/Teams";
+import { CoachWorkouts, AthleteWorkouts } from "./pages/Workouts";
+import { RoleRoute, Session, Workspace } from "./components/Workspace";
 
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
-
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route
-        path="/admin/users"
-        element={<UserManagement />}
-      />
-      <Route path="/teams" element={<Teams />} />
       <Route path="/signup" element={<Signup />} />
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      <Route element={<Session />}>
+        <Route element={<RoleRoute roles={["admin"]} />}>
+          <Route path="/admin/users" element={<UserManagement />} />
+        </Route>
+        <Route element={<RoleRoute roles={["coach", "athlete"]} />}>
+          <Route element={<Workspace />}>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/teams" element={<Teams />} />
+            <Route element={<RoleRoute roles={["coach"]} />}>
+              <Route path="/workouts" element={<CoachWorkouts />} />
+            </Route>
+            <Route element={<RoleRoute roles={["athlete"]} />}>
+              <Route path="/training" element={<AthleteWorkouts />} />
+            </Route>
+          </Route>
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

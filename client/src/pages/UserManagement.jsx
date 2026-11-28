@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import { api } from "../api";
+import { SignOut } from "../components/Workspace";
 function UserManagement() {
+  const currentUser = useOutletContext();
   const [users, setUsers] = useState([]);
   const [message, setMessage] = useState("Connecting...");
 
@@ -15,22 +19,16 @@ function UserManagement() {
 
   const [formMessage, setFormMessage] = useState("");
   useEffect(() => {
-    fetch("http://localhost:5008/api/users")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Failed to fetch users");
-        }
-
-        return response.json();
-      })
+    const controller = new AbortController();
+    api("/users", { signal: controller.signal })
       .then((data) => {
         setUsers(data);
         setMessage("System Online");
       })
       .catch((error) => {
-        console.error(error);
-        setMessage("Backend Offline");
+        if (!controller.signal.aborted) setMessage(error.message);
       });
+    return () => controller.abort();
   }, []);
 
   const athletes = users.filter((user) => user.role === "athlete").length;
@@ -43,25 +41,7 @@ function UserManagement() {
     setFormMessage("");
 
     try {
-      const response = await fetch(
-        "http://localhost:5008/api/users/register",
-        {
-          method: "POST",
-
-          headers: {
-            "Content-Type": "application/json",
-          },
-
-          body: JSON.stringify(formData),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setFormMessage(data.message || "Unable to create user");
-        return;
-      }
+      const data = await api("/users/register", { method: "POST", body: formData });
 
       setUsers((previousUsers) => [
         ...previousUsers,
@@ -79,8 +59,7 @@ function UserManagement() {
       setShowAddUser(false);
 
     } catch (error) {
-      console.error(error);
-      setFormMessage("Could not connect to server");
+      setFormMessage(error.message);
     }
   };
 
@@ -145,12 +124,12 @@ function UserManagement() {
         {/* Logged in user */}
         <div className="flex items-center gap-3 border-t border-slate-700 pt-5">
           <div className="grid h-10 w-10 place-items-center rounded-full bg-slate-700 text-xs font-bold text-emerald-400">
-            DW
+            {currentUser.firstName[0]}{currentUser.lastName[0]}
           </div>
 
           <div>
             <p className="text-sm font-semibold">
-              Damien Williams
+              {currentUser.firstName} {currentUser.lastName}
             </p>
 
             <p className="text-xs text-slate-500">
@@ -158,6 +137,7 @@ function UserManagement() {
             </p>
           </div>
         </div>
+        <div className="mt-4"><SignOut /></div>
       </aside>
 
       {/* MAIN */}

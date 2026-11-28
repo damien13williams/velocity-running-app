@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 const workoutSchema = new mongoose.Schema(
   {
+    archived: { type: Boolean, default: false },
     team: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Team",
@@ -50,5 +51,7 @@ const workoutSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+workoutSchema.index({ team: 1, scheduledDate: 1 });
 
 module.exports = mongoose.model("Workout", workoutSchema);

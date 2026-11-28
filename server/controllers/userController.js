@@ -12,10 +12,14 @@ const getUsers = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "Error getting users",
-      error: error.message
     });
   }
 };
+
+function publicLegacyUser(user) {
+  const { id, firstName, lastName, email, role } = user;
+  return { id, firstName, lastName, email, role };
+}
 
 // GET ONE USER
 const getUserById = (req, res) => {
@@ -29,7 +33,7 @@ const getUserById = (req, res) => {
     });
   }
 
-  res.status(200).json(user);
+  res.status(200).json(publicLegacyUser(user));
 };
 
 // REGISTER USER
@@ -177,7 +181,7 @@ const updateUser = (req, res) => {
 
   res.status(200).json({
     message: "User updated successfully",
-    user,
+    user: publicLegacyUser(user),
   });
 };
 
@@ -199,7 +203,7 @@ const deleteUser = (req, res) => {
 
   res.status(200).json({
     message: "User deleted successfully",
-    user: deletedUser[0],
+    user: publicLegacyUser(deletedUser[0]),
   });
 };
 

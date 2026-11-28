@@ -1,69 +1,31 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-
-const API_URL = "http://localhost:5008/api";
+import { useState } from "react";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { api, useResource } from "../api";
+import TrainingGroups from "../components/TrainingGroups";
+import { Feedback } from "../components/Workspace";
 
 function Teams() {
-  const navigate = useNavigate();
-
-  const user = JSON.parse(
-    sessionStorage.getItem("user") || "null"
-  );
-
-  const token = sessionStorage.getItem("token");
-
+  const user = useOutletContext();
   const isCoach = user?.role === "coach";
   const isAthlete = user?.role === "athlete";
 
-  const [teams, setTeams] = useState([]);
-  const [selectedTeam, setSelectedTeam] = useState(null);
+  const teamList = useResource("/teams/my-teams");
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get("team");
+  const setSelectedId = (id) => setParams(id ? { team: id } : {});
+  const details = useResource(selectedId ? `/teams/${selectedId}` : null);
+  const selectedTeam = details.data?.team;
+  const teams = teamList.data?.teams ?? [];
+  const { loading } = teamList;
 
   const [teamName, setTeamName] = useState("");
   const [description, setDescription] = useState("");
   const [joinCode, setJoinCode] = useState("");
 
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
-  const authHeaders = {
-    Authorization: `Bearer ${token}`,
-  };
-
-  // Fetch the logged-in user's teams
-  const fetchTeams = async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch(`${API_URL}/teams/my-teams`, {
-        headers: authHeaders,
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to retrieve teams");
-      }
-
-      const data = await response.json();
-
-      setTeams(data.teams || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!token || !user) {
-      navigate("/login", { replace: true });
-      return;
-    }
-
-    fetchTeams();
-  }, [token, navigate]);
 
   // Coach: Create a team
   const handleCreateTeam = async (event) => {
@@ -74,30 +36,14 @@ function Teams() {
     setError("");
 
     try {
-      const response = await fetch(`${API_URL}/teams`, {
-        method: "POST",
-        headers: {
-          ...authHeaders,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: teamName,
-          description,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to create team");
-      }
+      await api("/teams", { method: "POST", body: { name: teamName, description } });
 
       setMessage("Team created successfully!");
       setTeamName("");
       setDescription("");
       setShowCreateForm(false);
 
-      await fetchTeams();
+      teamList.reload();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -114,27 +60,12 @@ function Teams() {
     setError("");
 
     try {
-      const response = await fetch(`${API_URL}/teams/join`, {
-        method: "POST",
-        headers: {
-          ...authHeaders,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          joinCode,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to join team");
-      }
+      await api("/teams/join", { method: "POST", body: { joinCode } });
 
       setMessage("You successfully joined the team!");
       setJoinCode("");
 
-      await fetchTeams();
+      teamList.reload();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -142,34 +73,11 @@ function Teams() {
     }
   };
 
-  // View a team and its roster
-  const handleViewTeam = async (teamId) => {
+  const handleViewTeam = (teamId) => {
     setMessage("");
     setError("");
-
-    try {
-      const response = await fetch(
-        `${API_URL}/teams/${teamId}`,
-        {
-          headers: authHeaders,
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to load team");
-      }
-
-      setSelectedTeam(data.team);
-    } catch (err) {
-      setError(err.message);
-    }
+    setSelectedId(teamId);
   };
-
-  if (!user || !token) {
-    return null;
-  }
 
   return (
     <div className="min-h-screen bg-slate-100 p-6 lg:p-10">
@@ -196,9 +104,9 @@ function Teams() {
             </p>
           </div>
 
-          {selectedTeam ? (
+          {selectedId ? (
             <button
-              onClick={() => setSelectedTeam(null)}
+              onClick={() => setSelectedId(null)}
               className="rounded-lg border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50"
             >
               Back to Teams
@@ -234,9 +142,15 @@ function Teams() {
           </div>
         )}
 
+        <Feedback error={teamList.error} reload={teamList.reload} />
+        <Feedback {...details} />
         {/* TEAM DETAILS */}
-        {selectedTeam ? (
+        {selectedId ? (selectedTeam &&
           <div className="space-y-6">
+            {isCoach && <Link to={`/workouts?team=${selectedTeam._id}`} className="font-semibold text-emerald-700 hover:underline">Manage team workouts</Link>}
+            {isCoach && <TrainingGroups key={selectedTeam._id} team={selectedTeam} reload={details.reload} />}
+            {!isCoach && selectedTeam.trainingGroups?.length > 0 &&
+              <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm">Training group <strong>{selectedTeam.trainingGroups[0].name}</strong></p>}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-xl font-bold text-slate-900">
                 Team Information
@@ -431,7 +345,7 @@ function Teams() {
                 {isCoach ? "Your Teams" : "Teams You've Joined"}
               </h2>
 
-              {loading ? (
+              {teamList.error ? null : loading ? (
                 <p className="text-slate-500">Loading teams...</p>
               ) : teams.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">

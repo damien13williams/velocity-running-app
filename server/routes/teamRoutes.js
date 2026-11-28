@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 
-const { createTeam, getMyTeams, joinTeam, getTeamById} = require("../controllers/teamController");
+const { createTeam, getMyTeams, joinTeam, getTeamById, saveTrainingGroups } = require("../controllers/teamController");
 
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
@@ -29,5 +29,7 @@ router.get(
   authorizeRoles("coach", "athlete"),
   getTeamById
 );
+
+router.put("/:id/training-groups", protect, authorizeRoles("coach"), saveTrainingGroups);
 
 module.exports = router;

@@ -38,6 +38,7 @@ const workoutAssignmentSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    submittedAt: { type: Date, default: null },
     completedAt: {
       type: Date,
       default: null,
@@ -50,6 +51,8 @@ workoutAssignmentSchema.index(
   { workout: 1, athlete: 1 },
   { unique: true }
 );
+
+workoutAssignmentSchema.index({ athlete: 1 });
 
 module.exports = mongoose.model(
   "WorkoutAssignment",

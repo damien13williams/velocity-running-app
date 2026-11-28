@@ -1,20 +1,23 @@
 import { useState } from "react";
+import { apiUrl } from "../api";
 import { useNavigate, Link } from "react-router-dom";
 
 function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (event) => {
     event.preventDefault();
 
     setMessage("");
+    setLoading(true);
 
     try {
       const response = await fetch(
-        "http://localhost:5008/api/users/login",
+        `${apiUrl}/users/login`,
         {
           method: "POST",
           headers: {
@@ -39,14 +42,11 @@ function Login() {
         sessionStorage.setItem("user", JSON.stringify(data.user));
 
         // Redirect based on role
-        if (data.user.role === "admin") {
-        navigate("/admin/users", { replace: true });
-        } else {
-        navigate("/dashboard", { replace: true });
-        }
-        } catch (error) {
-        console.error(error);
-        setMessage("Could not connect to server");
+      navigate(data.user.role === "admin" ? "/admin/users" : "/dashboard", { replace: true });
+    } catch {
+      setMessage("Could not connect to server");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -182,9 +182,10 @@ function Login() {
 
             <button
                 type="submit"
+                disabled={loading}
                 className="mt-6 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
             >
-                Sign In
+                {loading ? "Signing in…" : "Sign In"}
             </button>
 
             <div className="mt-6 border-t border-slate-100 pt-6 text-center">

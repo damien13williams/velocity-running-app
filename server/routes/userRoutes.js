@@ -33,16 +33,16 @@ router.get(
   }
 );
 
-router.get("/", getUsers);
+router.get("/", protect, authorizeRoles("admin"), getUsers);
 
 router.post("/register", registerUser);
 
 router.post("/login", loginUser);
 
-router.get("/:id", getUserById);
+router.get("/:id", protect, authorizeRoles("admin"), getUserById);
 
-router.put("/:id", updateUser);
+router.put("/:id", protect, authorizeRoles("admin"), updateUser);
 
-router.delete("/:id", deleteUser);
+router.delete("/:id", protect, authorizeRoles("admin"), deleteUser);
 
 module.exports = router;

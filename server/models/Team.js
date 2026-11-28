@@ -27,6 +27,11 @@ const teamSchema = new mongoose.Schema(
       },
     ],
 
+    trainingGroups: [{
+      name: { type: String, trim: true, required: true, maxlength: 60 },
+      athletes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    }],
+
     joinCode: {
       type: String,
       required: true,

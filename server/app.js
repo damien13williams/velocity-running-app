@@ -26,4 +26,6 @@ app.use("/api/teams", teamRoutes);
 
 app.use("/api/workouts", workoutRoutes);
 
+app.use("/api/dashboard", require("./routes/dashboardRoutes"));
+
 module.exports = app;

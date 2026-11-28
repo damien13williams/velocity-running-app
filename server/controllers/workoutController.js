@@ -1,173 +1,197 @@
-
 const mongoose = require("mongoose");
 const Team = require("../models/Team");
 const User = require("../models/User");
 const Workout = require("../models/Workout");
 const WorkoutAssignment = require("../models/WorkoutAssignment");
 
-// Coach creates a workout for selected athletes
-const createWorkout = async (req, res) => {
-  try {
-    const {
-      teamId,
-      title,
-      description,
-      type,
-      scheduledDate,
-      plannedDistanceKm,
-      athleteIds,
-    } = req.body;
+const validId = (id) => typeof id === "string" && mongoose.isObjectIdOrHexString(id);
+const workoutTypes = Workout.schema.path("type").enumValues;
+const submissionStatuses = ["completed", "missed", "skipped"];
 
-    if (
-      !mongoose.isValidObjectId(teamId) ||
-      !title?.trim() ||
-      !scheduledDate ||
-      !Array.isArray(athleteIds) ||
-      athleteIds.length === 0
-    ) {
-      return res.status(400).json({
-        message: "Team, title, date, and athletes are required",
-      });
-    }
-
-    const team = await Team.findById(teamId);
-
-    if (!team) {
-      return res.status(404).json({
-        message: "Team not found",
-      });
-    }
-
-    // Only the team's coach may assign workouts
-    if (team.coach.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        message: "You cannot assign workouts to this team",
-      });
-    }
-
-    const uniqueAthleteIds = [...new Set(athleteIds)];
-
-    if (
-      uniqueAthleteIds.some(
-        (id) => !mongoose.isValidObjectId(id)
-      )
-    ) {
-      return res.status(400).json({
-        message: "Invalid athlete ID",
-      });
-    }
-
-    // Every selected athlete must belong to this team
-    const teamAthleteIds = new Set(
-      team.athletes.map((id) => id.toString())
-    );
-
-    if (
-      uniqueAthleteIds.some(
-        (id) => !teamAthleteIds.has(id)
-      )
-    ) {
-      return res.status(400).json({
-        message: "All selected athletes must belong to your team",
-      });
-    }
-
-    const validAthleteCount = await User.countDocuments({
-      _id: { $in: uniqueAthleteIds },
-      role: "athlete",
-    });
-
-    if (validAthleteCount !== uniqueAthleteIds.length) {
-      return res.status(400).json({
-        message: "One or more selected users are not athletes",
-      });
-    }
-
-    const date = new Date(scheduledDate);
-
-    if (Number.isNaN(date.getTime())) {
-      return res.status(400).json({
-        message: "Invalid workout date",
-      });
-    }
-
-    if (
-      plannedDistanceKm != null &&
-      (typeof plannedDistanceKm !== "number" ||
-        !Number.isFinite(plannedDistanceKm) ||
-        plannedDistanceKm < 0)
-    ) {
-      return res.status(400).json({
-        message: "Planned distance must be a nonnegative number",
-      });
-    }
-
-    // Save workout definition
-    const workout = await Workout.create({
-      team: teamId,
-      coach: req.user._id,
-      title: title.trim(),
-      description: description || "",
-      type: type || "other",
-      scheduledDate: date,
-      plannedDistanceKm: plannedDistanceKm ?? null,
-    });
-
-    try {
-      // Create one independent assignment per athlete
-      const assignments = await WorkoutAssignment.insertMany(
-        uniqueAthleteIds.map((athleteId) => ({
-          workout: workout._id,
-          athlete: athleteId,
-        }))
-      );
-
-      return res.status(201).json({
-        message: "Workout assigned successfully",
-        workout,
-        assignments,
-      });
-    } catch (error) {
-      // Avoid leaving a workout with no assignments
-      await WorkoutAssignment.deleteMany({
-        workout: workout._id,
-      });
-      await Workout.findByIdAndDelete(workout._id);
-      throw error;
-    }
-  } catch (error) {
-    console.error("Create workout error:", error);
-
-    return res.status(500).json({
-      message: "Failed to create workout",
-    });
+function validateWorkout(body) {
+  const { title, description = "", type = "other", scheduledDate, plannedDistanceKm = null } = body;
+  const date = typeof scheduledDate === "string" ? new Date(scheduledDate) : null;
+  if (typeof title !== "string" || !title.trim()) {
+    return { error: "Workout title is required" };
   }
+  if (!date || !Number.isFinite(date.getTime()) ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate) && date.toISOString().slice(0, 10) !== scheduledDate)) {
+    return { error: "A valid workout date is required" };
+  }
+  if (typeof description !== "string" || !workoutTypes.includes(type)) {
+    return { error: "Invalid workout type or description" };
+  }
+  if (!validNumber(plannedDistanceKm)) {
+    return { error: "Planned distance must be a nonnegative number" };
+  }
+  return { fields: { title: title.trim(), description, type, scheduledDate: date, plannedDistanceKm } };
+}
+
+function validNumber(value, min = 0, max = Infinity) {
+  return value === null || (Number.isFinite(value) && value >= min && value <= max);
+}
+
+async function ownedTeam(req, res, teamId) {
+  if (!validId(teamId)) {
+    res.status(400).json({ message: "Invalid team ID" });
+    return null;
+  }
+  const team = await Team.findById(teamId);
+  if (!team) {
+    res.status(404).json({ message: "Team not found" });
+    return null;
+  }
+  if (!team.coach.equals(req.user._id)) {
+    res.status(403).json({ message: "Access denied" });
+    return null;
+  }
+  return team;
+}
+
+async function resolveAthletes(req, res, team) {
+  const { athleteIds = [], wholeTeam = false } = req.body ?? {};
+  if (typeof wholeTeam !== "boolean" || !Array.isArray(athleteIds) || athleteIds.some((id) => !validId(id))) {
+    res.status(400).json({ message: "Invalid athlete selection" });
+    return null;
+  }
+
+  const roster = team.athletes.map(String);
+  const selected = [...new Set(athleteIds.map((id) => id.toLowerCase()))];
+  if (!wholeTeam && selected.some((id) => !roster.includes(id))) {
+    res.status(400).json({ message: "All selected athletes must belong to your team" });
+    return null;
+  }
+
+  const athletes = await User.find({
+    _id: { $in: wholeTeam ? roster : selected },
+    role: "athlete",
+  }).select("_id").lean();
+  if (!athletes.length || (!wholeTeam && athletes.length !== selected.length)) {
+    res.status(400).json({ message: "Select at least one eligible athlete" });
+    return null;
+  }
+  return athletes.map((athlete) => athlete._id);
+}
+
+const createWorkout = async (req, res) => {
+  const { error, fields } = validateWorkout(req.body ?? {});
+  if (error) return res.status(400).json({ message: error });
+
+  const team = await ownedTeam(req, res, req.body?.teamId);
+  if (!team) return;
+  const hasSelection = Object.hasOwn(req.body, "athleteIds") || Object.hasOwn(req.body, "wholeTeam");
+  const athletes = hasSelection ? await resolveAthletes(req, res, team) : [];
+  if (!athletes) return;
+
+  const workout = await Workout.create({ ...fields, team: team._id, coach: req.user._id });
+  if (!athletes.length) {
+    return res.status(201).json({ message: "Workout created successfully", workout, assignments: [] });
+  }
+  try {
+    const assignments = await WorkoutAssignment.insertMany(
+      athletes.map((athlete) => ({ workout: workout._id, athlete }))
+    );
+    return res.status(201).json({ message: "Workout assigned successfully", workout, assignments });
+  } catch (error) {
+    // Roll back only records generated by this failed creation.
+    await WorkoutAssignment.deleteMany({ workout: workout._id });
+    await Workout.deleteOne({ _id: workout._id });
+    throw error;
+  }
+};
+
+async function ownedWorkout(req, res) {
+  if (!validId(req.params.id)) {
+    res.status(400).json({ message: "Invalid workout ID" });
+    return null;
+  }
+  const workout = await Workout.findById(req.params.id);
+  if (!workout) {
+    res.status(404).json({ message: "Workout not found" });
+    return null;
+  }
+  const team = await ownedTeam(req, res, String(workout.team));
+  return team ? { workout, team } : null;
+}
+
+const updateWorkout = async (req, res) => {
+  const owned = await ownedWorkout(req, res);
+  if (!owned) return;
+  const { workout } = owned;
+  const { archived, ...changes } = req.body ?? {};
+  if (archived !== undefined && typeof archived !== "boolean") {
+    return res.status(400).json({ message: "Invalid archive status" });
+  }
+  const { error, fields } = validateWorkout({
+    ...workout.toObject(),
+    scheduledDate: workout.scheduledDate.toISOString(),
+    ...changes,
+  });
+  if (error) return res.status(400).json({ message: error });
+
+  const updates = Object.fromEntries(Object.entries(fields).filter(([key]) => Object.hasOwn(changes, key)));
+  if (archived !== undefined) updates.archived = archived;
+  workout.set(updates);
+  await workout.save();
+  return res.json({ workout });
+};
+
+const assignWorkout = async (req, res) => {
+  const owned = await ownedWorkout(req, res);
+  if (!owned) return;
+  const { workout, team } = owned;
+  if (workout.archived) return res.status(409).json({ message: "Restore this workout before assigning it" });
+
+  const athletes = await resolveAthletes(req, res, team);
+  if (!athletes) return;
+  const now = new Date();
+  await Promise.all(athletes.map(async (athlete) => {
+    try {
+      await WorkoutAssignment.updateOne(
+        { workout: workout._id, athlete },
+        { $setOnInsert: { status: "assigned", createdAt: now, updatedAt: now } },
+        { upsert: true, timestamps: false, setDefaultsOnInsert: true }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+    }
+  }));
+  return res.json({ message: "Workout assigned" });
+};
+
+const submitWorkout = async (req, res) => {
+  if (!validId(req.params.id)) return res.status(400).json({ message: "Invalid assignment ID" });
+
+  const { status, actualDistanceKm = null, durationSeconds = null, rpe = null, notes = "" } = req.body ?? {};
+  if (!submissionStatuses.includes(status) || !validNumber(actualDistanceKm) ||
+      !validNumber(durationSeconds) || (durationSeconds !== null && !Number.isInteger(durationSeconds)) ||
+      !validNumber(rpe, 1, 10) || typeof notes !== "string") {
+    return res.status(400).json({ message: "Enter a valid status, distance, duration in whole seconds, RPE from 1 to 10, and notes" });
+  }
+  if (status === "completed" && [actualDistanceKm, durationSeconds, rpe].includes(null)) {
+    return res.status(400).json({ message: "Distance, duration, and RPE are required for completed workouts" });
+  }
+
+  const filter = { _id: req.params.id, athlete: req.user._id };
+  const existing = await WorkoutAssignment.findOne(filter).populate("workout");
+  if (!existing?.workout) return res.status(404).json({ message: "Assignment not found" });
+  if (existing.workout.archived) return res.status(409).json({ message: "This workout is archived" });
+
+  const now = new Date();
+  const assignment = await WorkoutAssignment.findOneAndUpdate(
+    filter,
+    { status, actualDistanceKm, durationSeconds, rpe, notes: notes.trim(),
+      submittedAt: now, completedAt: status === "completed" ? existing.completedAt || now : null },
+    { new: true, runValidators: true }
+  );
+  return res.json({ assignment });
 };
 
 // Coach retrieves workouts for one of their teams
 const getTeamWorkouts = async (req, res) => {
   try {
     const { teamId } = req.params;
-
-    if (!mongoose.isValidObjectId(teamId)) {
-      return res.status(400).json({
-        message: "Invalid team ID",
-      });
-    }
-
-    const team = await Team.findById(teamId);
-
-    if (!team) {
-      return res.status(404).json({
-        message: "Team not found",
-      });
-    }
-
-    if (team.coach.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        message: "Access denied",
-      });
-    }
+    if (!(await ownedTeam(req, res, teamId))) return;
 
     const workouts = await Workout.find({ team: teamId })
       .sort({ scheduledDate: -1 })
@@ -197,7 +221,7 @@ const getTeamWorkouts = async (req, res) => {
 
     return res.status(200).json({ workouts: results });
   } catch (error) {
-    console.error("Get team workouts error:", error);
+    console.error("Get team workouts error:", error.name);
     return res.status(500).json({
       message: "Failed to retrieve team workouts",
     });
@@ -231,7 +255,7 @@ const getMyWorkouts = async (req, res) => {
       assignments: results,
     });
   } catch (error) {
-    console.error("Get my workouts error:", error);
+    console.error("Get my workouts error:", error.name);
     return res.status(500).json({
       message: "Failed to retrieve assigned workouts",
     });
@@ -242,4 +266,7 @@ module.exports = {
   createWorkout,
   getTeamWorkouts,
   getMyWorkouts,
+  updateWorkout,
+  assignWorkout,
+  submitWorkout,
 };
