@@ -3,6 +3,7 @@ const cors = require("cors");
 
 const userRoutes = require("./routes/userRoutes");
 const teamRoutes = require("./routes/teamRoutes");
+const workoutRoutes = require("./routes/workoutRoutes");
 
 const app = express();
 
@@ -23,5 +24,8 @@ app.use("/api/users", userRoutes);
 // Team routes
 app.use("/api/teams", teamRoutes);
 
+app.use("/api/workouts", workoutRoutes);
+
+app.use("/api/dashboard", require("./routes/dashboardRoutes"));
 
 module.exports = app;

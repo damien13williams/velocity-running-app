@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiUrl } from "../api";
 import { Link, useNavigate } from "react-router-dom";
 
 function Signup() {
@@ -37,16 +38,16 @@ function Signup() {
     setLoading(true);
 
     try {
-      const { confirmPassword, ...registrationData } = formData;
+      const { firstName, lastName, email, password, role } = formData;
 
       const response = await fetch(
-        "http://localhost:5008/api/users/register",
+        `${apiUrl}/users/register`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(registrationData),
+          body: JSON.stringify({ firstName, lastName, email, password, role }),
         }
       );
 
