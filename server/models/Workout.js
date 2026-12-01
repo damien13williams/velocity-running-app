@@ -1,8 +1,10 @@
 
 const mongoose = require("mongoose");
+const { planFields, scheduleFields } = require("../services/trainingPlan");
 
 const workoutSchema = new mongoose.Schema(
   {
+    plannerRevision: { type: Number, select: false },
     archived: { type: Boolean, default: false },
     team: {
       type: mongoose.Schema.Types.ObjectId,
@@ -14,39 +16,11 @@ const workoutSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-    title: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    description: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-    type: {
-      type: String,
-      enum: [
-        "easy",
-        "long_run",
-        "tempo",
-        "intervals",
-        "recovery",
-        "race",
-        "cross_training",
-        "rest",
-        "other",
-      ],
-      default: "other",
-    },
+    ...planFields,
+    ...scheduleFields,
     scheduledDate: {
       type: Date,
       required: true,
-    },
-    plannedDistanceKm: {
-      type: Number,
-      min: 0,
-      default: null,
     },
   },
   { timestamps: true }

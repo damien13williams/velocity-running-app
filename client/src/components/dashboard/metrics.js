@@ -1,4 +1,4 @@
-import { dayKey, kmPerMile, weekDays } from "../../training.js";
+import { dayKey, kmPerMile, personalizedWorkout, sessionLabel, weekDays } from "../../training.js";
 
 export function moveDay(day, amount) {
   const date = new Date(day);
@@ -20,7 +20,7 @@ export function summaries(entries) {
   for (const entry of entries) {
     const { workout } = entry;
     if (workout.type === "rest" || (workout.archived && !submitted(entry))) continue;
-    summary.planned += number(workout.plannedDistanceKm);
+    summary.planned += number(entry.plannedDistanceKmOverride ?? workout.plannedDistanceKm);
     summary.scheduled++;
     if (entry.status !== "completed") continue;
     summary.actual += number(entry.actualDistanceKm);
@@ -73,9 +73,10 @@ export const trainingLink = (entry, edit = false) =>
 
 export function coachEntries(data) {
   const workouts = new Map(data.workouts.map((workout) => [workout._id, workout]));
-  return data.assignments.map((entry) => ({
-    ...entry, athleteId: entry.athlete?._id, workout: workouts.get(entry.workout),
-  })).filter((entry) => entry.workout);
+  return data.assignments.flatMap((entry) => {
+    const workout = workouts.get(entry.workout);
+    return workout ? [{ ...entry, athleteId: entry.athlete?._id, workout: personalizedWorkout({ ...entry, workout }) }] : [];
+  });
 }
 
 export function groupEntries(entries) {
@@ -85,11 +86,25 @@ export function groupEntries(entries) {
     if (!grouped.has(id)) grouped.set(id, { workout: entry.workout, entries: [] });
     grouped.get(id).entries.push(entry);
   }
-  return [...grouped.values()].sort((a, b) => a.workout.scheduledDate.localeCompare(b.workout.scheduledDate));
+  return [...grouped.values()].sort((a, b) => compareWorkouts(a.workout, b.workout));
 }
 
 export function assignedGroups(team, entries) {
   const assignedIds = new Set(entries.map((entry) => entry.athleteId));
   return (team?.trainingGroups || []).filter((group) => group.athletes.some((id) => assignedIds.has(id)))
     .map((group) => group.name);
+}
+
+export function compareWorkouts(a, b) {
+  return a.scheduledDate.slice(0, 10).localeCompare(b.scheduledDate.slice(0, 10)) ||
+    sessionOrder(a) - sessionOrder(b) || a.title.localeCompare(b.title);
+}
+
+function sessionOrder(workout) {
+  if (workout.scheduledTime) {
+    const [hour, minute] = workout.scheduledTime.split(":").map(Number);
+    return hour * 60 + minute;
+  }
+  const session = sessionLabel(workout);
+  return session === "AM" ? 0 : session === "PM" ? 720 : 1440;
 }

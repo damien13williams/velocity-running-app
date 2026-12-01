@@ -1,5 +1,4 @@
 const express = require("express");
-const mongoose = require("mongoose");
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 const Team = require("../models/Team");
@@ -7,27 +6,22 @@ const Workout = require("../models/Workout");
 const Assignment = require("../models/WorkoutAssignment");
 
 const router = express.Router();
-const dayMs = 86400000;
-
-function parseDay(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(value);
-  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value ? date : null;
-}
-
-const workoutFields = "team coach title description type scheduledDate plannedDistanceKm archived";
-const assignmentFields = "workout athlete status actualDistanceKm durationSeconds rpe notes submittedAt completedAt updatedAt";
+const Target = require("../models/WeeklyMileageTarget");
+const { planFields, scheduleFields, overrides, dateRange, validId } = require("../services/trainingPlan");
+const planKeys = [...Object.keys(planFields), ...Object.keys(scheduleFields)];
+const overrideKeys = Object.keys(overrides);
+const workoutFields = ["team", "coach", "scheduledDate", "archived", ...planKeys].join(" ");
+const assignmentFields = ["workout athlete status actualDistanceKm durationSeconds rpe notes submittedAt completedAt updatedAt", ...overrideKeys].join(" ");
 
 async function dashboard(req, res) {
   const { from, through, team: teamId } = req.query;
-  const start = parseDay(from);
-  const end = parseDay(through);
+  const scheduledDate = dateRange(from, through);
   const coach = req.user.role === "coach";
 
-  if (!start || !end || end < start || (end - start) / dayMs > 455) {
+  if (!scheduledDate) {
     return res.status(400).json({ message: "Choose a valid dashboard date range of up to 456 days." });
   }
-  if (teamId !== undefined && (!coach || typeof teamId !== "string" || !mongoose.isObjectIdOrHexString(teamId))) {
+  if (teamId !== undefined && (!coach || !validId(teamId))) {
     return res.status(400).json({ message: "Choose a valid team." });
   }
 
@@ -41,14 +35,16 @@ async function dashboard(req, res) {
     return res.status(404).json({ message: "Team not found." });
   }
 
-  const scheduledDate = { $gte: start, $lt: new Date(+end + dayMs) };
   if (coach) {
     const ids = teams.filter((team) => !teamId || String(team._id) === teamId.toLowerCase()).map((team) => team._id);
     const workouts = await Workout.find({ team: { $in: ids }, scheduledDate })
       .select(workoutFields).sort({ scheduledDate: 1, _id: 1 }).lean();
-    const assignments = await Assignment.find({ workout: { $in: workouts.map((item) => item._id) } })
-      .select(assignmentFields).populate("athlete", "firstName lastName").lean();
-    return res.json({ teams, workouts, assignments });
+    const [assignments, targets] = await Promise.all([
+      Assignment.find({ workout: { $in: workouts.map((item) => item._id) } })
+        .select(assignmentFields).populate("athlete", "firstName lastName").lean(),
+      Target.find({ team: { $in: ids }, week: scheduledDate, distanceKm: { $ne: null } }).lean(),
+    ]);
+    return res.json({ teams, workouts, assignments, targets });
   }
 
   // Match scheduled dates inside the join so only the athlete's requested history leaves MongoDB.
@@ -65,16 +61,19 @@ async function dashboard(req, res) {
     { $sort: { "workout.scheduledDate": 1, _id: 1 } },
     { $project: { athlete: 1, status: 1, actualDistanceKm: 1, durationSeconds: 1, rpe: 1, notes: 1,
       submittedAt: 1, completedAt: 1, updatedAt: 1,
-      "workout._id": 1, "workout.team": 1, "workout.coach": 1, "workout.title": 1,
-      "workout.description": 1, "workout.type": 1, "workout.scheduledDate": 1,
-      "workout.plannedDistanceKm": 1, "workout.archived": 1,
+      "workout._id": 1, "workout.team": 1, "workout.coach": 1,
+      "workout.scheduledDate": 1, "workout.archived": 1,
+      ...Object.fromEntries(planKeys.map((key) => [`workout.${key}`, 1])),
+      ...Object.fromEntries(overrideKeys.map((key) => [key, 1])),
     } },
   ]);
   const membership = teams.map(({ athletes, trainingGroups, ...team }) => ({
     ...team, memberCount: athletes.length,
     group: trainingGroups?.find((group) => group.athletes.some((id) => String(id) === String(req.user._id)))?.name,
   }));
-  return res.json({ teams: membership, assignments });
+  const targets = await Target.find({ team: { $in: teams.map(({ _id }) => _id) },
+    athlete: req.user._id, week: scheduledDate, distanceKm: { $ne: null } }).lean();
+  return res.json({ teams: membership, assignments, targets });
 }
 
 for (const role of ["athlete", "coach"]) {

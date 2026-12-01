@@ -20,7 +20,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
     window.dispatchEvent(new Event("velocity:signout"));
   }
   if (!response.ok || data === null) {
-    throw new Error(data?.message || "Could not load data from Velocity. Please try again.");
+    throw Object.assign(new Error(data?.message || "Could not load data from Velocity. Please try again."), { data });
   }
   return data;
 }

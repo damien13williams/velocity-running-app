@@ -27,6 +27,7 @@ const teamSchema = new mongoose.Schema(
       },
     ],
 
+    plannerRevision: { type: Number, select: false },
     trainingGroups: [{
       name: { type: String, trim: true, required: true, maxlength: 60 },
       athletes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],

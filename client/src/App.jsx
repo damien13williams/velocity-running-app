@@ -4,6 +4,7 @@ import UserManagement from "./pages/UserManagement";
 import Dashboard from "./pages/Dashboard";
 import Signup from "./pages/Signup";
 import Teams from "./pages/Teams";
+import TrainingPlanner from "./pages/TrainingPlanner";
 import { CoachWorkouts, AthleteWorkouts } from "./pages/Workouts";
 import { RoleRoute, Session, Workspace } from "./components/Workspace";
 
@@ -22,6 +23,7 @@ function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/teams" element={<Teams />} />
             <Route element={<RoleRoute roles={["coach"]} />}>
+              <Route path="/planner" element={<TrainingPlanner />} />
               <Route path="/workouts" element={<CoachWorkouts />} />
             </Route>
             <Route element={<RoleRoute roles={["athlete"]} />}>

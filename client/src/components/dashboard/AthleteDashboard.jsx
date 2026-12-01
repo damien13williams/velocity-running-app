@@ -1,11 +1,12 @@
+import { PlanDetails } from "../planner/PlannerForms";
 import TrainingLog from "./TrainingLog";
 import { Link } from "react-router-dom";
-import { formatDate, label } from "../../training";
+import { formatDate, label, personalizedWorkout, sessionLabel } from "../../training";
 import { Bars, Empty, Panel, Stat, Trends, WorkoutType, buttonClass, linkClass, primaryClass } from "./DashboardUI";
-import { decimal, distance, distanceValue, duration, fullName, getDay, isActive, moveDay, pending, percent,
+import { compareWorkouts, decimal, distance, distanceValue, duration, fullName, getDay, isActive, moveDay, pending, percent,
   showPercent, submitted, summaries, trainingLink, within } from "./metrics";
 
-function MileageProgress({ entries, dates, unit }) {
+function MileageProgress({ entries, dates, unit, targets, teams }) {
   const weekly = summaries(within(entries, dates.monday, dates.sunday));
   const previous = summaries(within(entries, moveDay(dates.monday, -7), moveDay(dates.monday, -1)));
   const goal = percent(weekly.actual, weekly.planned);
@@ -23,7 +24,7 @@ function MileageProgress({ entries, dates, unit }) {
           <div><p className="text-sm text-slate-300">Completed</p>
             <p className="text-4xl font-bold tracking-tight text-emerald-300">{distance(weekly.actual, unit)}</p>
           </div>
-          <p className="text-sm text-slate-200">{weekly.planned > 0 ? `${distance(weekly.planned, unit)} planned` : "No mileage target set"}</p>
+          <p className="text-sm text-slate-200">{weekly.planned > 0 ? `${distance(weekly.planned, unit)} planned` : "No mileage scheduled"}</p>
         </div>
         {goal !== null && <>
           <div role="progressbar" aria-label="Weekly mileage goal" aria-valuenow={Math.min(100, goal)} aria-valuetext={showPercent(goal)}
@@ -36,6 +37,17 @@ function MileageProgress({ entries, dates, unit }) {
         <p className="mt-2 text-sm text-slate-300">Last week {distance(previous.actual, unit)}
           {difference !== 0 && ` · ${distance(Math.abs(difference), unit)} ${difference > 0 ? "more" : "less"} so far this week`}</p>
       </div>
+      {targets.length > 0 && <ul className="mb-5 divide-y divide-slate-100 rounded-lg border border-slate-200 px-3 text-sm">
+        {targets.map((target) => {
+          const byTeam = summaries(within(entries, dates.monday, dates.sunday).filter((entry) => entry.workout.team === target.team));
+          const difference = byTeam.planned - target.distanceKm;
+          return <li key={target._id} className="py-2">
+            <p className="font-semibold">{teams.find((team) => team._id === target.team)?.name || "Team"} target · {distance(target.distanceKm, unit)}</p>
+            <p className="text-slate-600">{distance(byTeam.planned, unit)} scheduled · {distance(byTeam.actual, unit)} completed
+              {Math.abs(difference) >= 0.001 && ` · ${distance(Math.abs(difference), unit)} ${difference < 0 ? "below" : "above"} target`}</p>
+          </li>;
+        })}
+      </ul>}
       <Bars data={days} unit={` ${unit}`} series={[
         { key: "planned", label: "Planned", color: "bg-slate-400" },
         { key: "actual", label: "Completed", color: "bg-emerald-600" },
@@ -45,7 +57,9 @@ function MileageProgress({ entries, dates, unit }) {
 }
 
 export function AthleteDashboard({ data, dates, unit, calendar }) {
-  const { teams, assignments: entries } = data;
+  const { teams } = data;
+  const entries = data.assignments.map((entry) => ({ ...entry, workout: personalizedWorkout(entry) }))
+    .sort((a, b) => compareWorkouts(a.workout, b.workout));
   const todays = within(entries, dates.today, dates.today).filter(isActive);
   const weekly = summaries(within(entries, dates.monday, dates.sunday));
   const upcoming = entries.find((entry) => getDay(entry) > dates.today && pending(entry));
@@ -62,7 +76,8 @@ export function AthleteDashboard({ data, dates, unit, calendar }) {
       <Link className={buttonClass} to="/teams">Join a team</Link>
     </nav>
     <div className="grid items-start gap-4 xl:grid-cols-[1.25fr_1fr]">
-      <MileageProgress entries={entries} dates={dates} unit={unit} />
+      <MileageProgress entries={entries} dates={dates} unit={unit} teams={teams}
+        targets={(data.targets || []).filter((target) => target.week.slice(0, 10) === dates.monday)} />
       <Panel title="Today's training" subtitle={formatDate(dates.today)}>
         {todays.length === 0 && <Empty>No workouts scheduled today.</Empty>}
         <div className="space-y-3">{todays.map((entry) => {
@@ -75,6 +90,7 @@ export function AthleteDashboard({ data, dates, unit, calendar }) {
               entry.workout.plannedDistanceKm != null && `${distance(entry.workout.plannedDistanceKm, unit)} planned`,
               label(entry.status)].filter(Boolean).join(" · ")}</p>
             {entry.workout.description && <p className="mt-3 whitespace-pre-wrap break-words text-sm">{entry.workout.description}</p>}
+            <div className="mt-2"><PlanDetails workout={entry.workout} /></div>
             <div className="mt-3 flex flex-wrap gap-3 text-sm">
               <Link className={linkClass} to={trainingLink(entry)}>View workout</Link>
               <Link className={linkClass} to={trainingLink(entry, true)}>{submitted(entry) ? "Edit submission" : "Log workout"}</Link>
@@ -84,6 +100,7 @@ export function AthleteDashboard({ data, dates, unit, calendar }) {
         <div className="mt-4 space-y-2 text-sm text-slate-700">
           {overdue.length > 0 && <Link to={trainingLink(overdue.at(-1), true)} className={`block ${linkClass}`}>{overdue.length} past-due {overdue.length === 1 ? "workout" : "workouts"} awaiting a log</Link>}
           {upcoming && <p>Next workout <Link className={linkClass} to={trainingLink(upcoming)}>{upcoming.workout.title}</Link> · {formatDate(upcoming.workout.scheduledDate)}
+            {sessionLabel(upcoming.workout) && ` · ${sessionLabel(upcoming.workout)}`}
             {upcoming.workout.plannedDistanceKm != null && ` · ${distance(upcoming.workout.plannedDistanceKm, unit)} planned`}</p>}
           {race && <p>Next race <Link className={linkClass} to={trainingLink(race)}>{race.workout.title}</Link> · {formatDate(race.workout.scheduledDate)}</p>}
         </div>

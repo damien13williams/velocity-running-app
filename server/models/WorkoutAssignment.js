@@ -1,5 +1,6 @@
 
 const mongoose = require("mongoose");
+const { overrides } = require("../services/trainingPlan");
 
 const workoutAssignmentSchema = new mongoose.Schema(
   {
@@ -18,6 +19,7 @@ const workoutAssignmentSchema = new mongoose.Schema(
       enum: ["assigned", "completed", "missed", "skipped"],
       default: "assigned",
     },
+    ...overrides,
     actualDistanceKm: {
       type: Number,
       min: 0,

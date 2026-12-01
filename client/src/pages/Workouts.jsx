@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, useResource } from "../api";
 import { Feedback } from "../components/Workspace";
-import { formatDate, miles, kmPerMile, label, durationParts, durationSeconds as toSeconds, formatElapsedTime } from "../training";
+import { workoutTypes, personalizedWorkout, formatDate, miles, kmPerMile, label, durationParts, durationSeconds as toSeconds, formatElapsedTime } from "../training";
 
-const types = ["easy", "long_run", "tempo", "intervals", "recovery", "race", "cross_training", "rest", "other"];
+import { PlanDetails } from "../components/planner/PlannerForms";
+
 const card = "rounded-2xl border border-slate-200 bg-white p-6 shadow-sm";
 const input = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900";
 const button = "rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
@@ -76,7 +77,7 @@ function WorkoutForm({ workout, team, save, close, busy, date }) {
           <Field title="Scheduled date"><input type="date" name="scheduledDate" defaultValue={workout?.scheduledDate.slice(0, 10) || date} className={input} required /></Field>
           <Field title="Workout type">
             <select name="type" defaultValue={workout?.type || "easy"} className={`${input} capitalize`}>
-              {types.map((type) => <option key={type} value={type}>{label(type)}</option>)}
+              {workoutTypes.map((type) => <option key={type} value={type}>{label(type)}</option>)}
             </select>
           </Field>
           <Field title="Planned mileage"><input name="plannedMiles" type="number" min="0" step="any"
@@ -106,6 +107,7 @@ function WorkoutSummary({ workout }) {
       <h2 className="mt-1 text-xl font-bold">{workout.title}</h2>
       {workout.plannedDistanceKm != null && <p className="mt-1 text-sm text-slate-600">{miles(workout.plannedDistanceKm)} mi planned</p>}
       {workout.description && <p className="mt-2 whitespace-pre-wrap break-words text-slate-700">{workout.description}</p>}
+      <PlanDetails workout={workout} />
     </div>
   );
 }
@@ -182,13 +184,15 @@ function TeamWorkouts({ team, workoutId, review, submission, date, clearLink }) 
             <WorkoutSummary workout={workout} />
             {workout.archived && <p className="text-sm font-semibold text-slate-500">Archived</p>}
             <div className="flex flex-wrap gap-4 text-sm">
-              <button className={action} disabled={busy} onClick={() => setEditor(`edit-${workout._id}`)}>Edit workout</button>
+              <button className={action} disabled={busy || workout.assignments.some((item) => item.status !== "assigned")} onClick={() => setEditor(`edit-${workout._id}`)}>Edit workout</button>
               {!workout.archived && <button className={action} disabled={busy}
                 onClick={() => setEditor(`assign-${workout._id}`)}>Assign athletes</button>}
-              <button className={action} disabled={busy} onClick={() => save(
-                `/workouts/${workout._id}`, "PATCH", { archived: !workout.archived },
-                workout.archived ? "Workout restored." : "Workout archived.", () => setEditor(null),
-              )}>{workout.archived ? "Restore" : "Archive"}</button>
+              <button className={action} disabled={busy} onClick={() => {
+                if (workout.archived || window.confirm("Archive this workout and retain its submission history?")) {
+                  save(`/workouts/${workout._id}`, "PATCH", { archived: !workout.archived, confirmArchive: true },
+                    workout.archived ? "Workout restored." : "Workout archived.", () => setEditor(null));
+                }
+              }}>{workout.archived ? "Restore" : "Archive"}</button>
             </div>
             {editor === `edit-${workout._id}` && <WorkoutForm workout={workout} busy={busy} close={() => setEditor(null)}
               save={(...args) => save(...args, () => setEditor(null))} />}
@@ -213,6 +217,7 @@ function TeamWorkouts({ team, workoutId, review, submission, date, clearLink }) 
                 {(submission ? workout.assignments.toSorted((a, b) => Number(b._id === submission) - Number(a._id === submission)) : workout.assignments).map((assignment) => (
                   <li key={assignment._id} className={`rounded-lg p-3 ${assignment._id === submission ? "border border-emerald-400 bg-emerald-50" : "bg-slate-50"}`}>
                     <p className="font-medium">{assignment.athlete ? `${assignment.athlete.firstName} ${assignment.athlete.lastName}` : "Former athlete"}</p>
+                    {assignment.plannedDistanceKmOverride != null && <p className="text-sm">{miles(assignment.plannedDistanceKmOverride)} mi individually planned</p>}
                     <SubmissionDetails assignment={assignment} />
                   </li>
                 ))}
@@ -342,7 +347,7 @@ function AthleteTraining({ assignmentId, log, clearLink }) {
       {assignments?.map((assignment) => (
         <section key={assignment._id} id={assignment._id} className={`${card} space-y-3`}>
           {assignment.workout.team && <p className="text-sm text-slate-500">{assignment.workout.team.name}</p>}
-          <WorkoutSummary workout={assignment.workout} />
+          <WorkoutSummary workout={personalizedWorkout(assignment)} />
           <SubmissionDetails assignment={assignment} />
           {assignment.workout.archived ? <p className="text-sm text-slate-500">Archived</p> : (
             editing === assignment._id

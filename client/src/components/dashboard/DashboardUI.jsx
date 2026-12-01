@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { formatDate, label } from "../../training";
+import { formatDate, label, sessionLabel } from "../../training";
 import { decimal, distance, getDay, isActive, moveDay, summaries, distanceValue, workoutLink, trainingLink, groupEntries, assignedGroups } from "./metrics";
 
 export const panelClass = "min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5";
@@ -9,7 +9,8 @@ export const primaryClass = "inline-flex items-center justify-center rounded-lg 
 export const linkClass = "font-semibold text-emerald-800 hover:underline";
 const colors = {
   easy: "bg-emerald-100 text-emerald-900", long_run: "bg-violet-100 text-violet-900",
-  tempo: "bg-orange-100 text-orange-900", intervals: "bg-rose-100 text-rose-900",
+  tempo: "bg-orange-100 text-orange-900", threshold: "bg-orange-100 text-orange-900",
+  vo2_max: "bg-rose-100 text-rose-900", speed: "bg-fuchsia-100 text-fuchsia-900", strength: "bg-indigo-100 text-indigo-900", intervals: "bg-rose-100 text-rose-900",
   recovery: "bg-sky-100 text-sky-900", race: "bg-amber-100 text-amber-950",
   cross_training: "bg-cyan-100 text-cyan-950", rest: "bg-slate-100 text-slate-800",
 };
@@ -59,7 +60,7 @@ export function Header({ user, dates, children }) {
   </header>;
 }
 
-export function Calendar({ entries, monday, setMonday, today, unit, coach = false, createLink, teams, status }) {
+export function Calendar({ entries, monday, setMonday, today, unit, coach = false, createLink, teams, status, targets }) {
   const active = entries.filter(isActive);
   const teamDetails = new Map(teams?.map((team) => [team._id, team]));
   return <Panel title={coach ? "Team schedule" : "Weekly schedule"} id="schedule"
@@ -68,6 +69,11 @@ export function Calendar({ entries, monday, setMonday, today, unit, coach = fals
       <button type="button" className={buttonClass} onClick={() => setMonday(moveDay(monday, -7))}>Previous</button>
       <button type="button" className={buttonClass} onClick={() => setMonday(moveDay(monday, 7))}>Next</button>
     </div>}>
+    {!coach && (targets || []).some((item) => item.week.slice(0, 10) === monday) && <ul className="mb-3 flex flex-wrap gap-3 text-sm text-slate-700">
+      {targets.filter((item) => item.week.slice(0, 10) === monday).map((item) => <li key={item._id}>
+        {teamDetails.get(item.team)?.name || "Team"} target <strong>{distance(item.distanceKm, unit)}</strong>
+      </li>)}
+    </ul>}
     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-7">
       {Array.from({ length: 7 }, (_, index) => moveDay(monday, index)).map((day) => {
         const dayEntries = active.filter((entry) => getDay(entry) === day);
@@ -87,7 +93,9 @@ export function Calendar({ entries, monday, setMonday, today, unit, coach = fals
             {coach && <span className="mt-1 block text-slate-600">
               {[teamDetails.get(workout.team)?.name, ...assignedGroups(teamDetails.get(workout.team), entries)].filter(Boolean).join(" · ")}
             </span>}
-            {workout.plannedDistanceKm != null && <span className="mt-1 block text-slate-600">{distance(workout.plannedDistanceKm, unit)}</span>}
+            {sessionLabel(workout) && <span className="mt-1 block text-slate-600">{sessionLabel(workout)}</span>}
+            {coach ? <span className="mt-1 block text-slate-600">{distance(summaries(entries).planned, unit)} scheduled total</span>
+              : workout.plannedDistanceKm != null && <span className="mt-1 block text-slate-600">{distance(workout.plannedDistanceKm, unit)}</span>}
             <span className="mt-1 block text-slate-600">{coach ? `${entries.length} assigned` : label(entries[0].status)}</span>
           </Link>)}
         </div>;

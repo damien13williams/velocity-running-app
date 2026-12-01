@@ -52,6 +52,7 @@ export function Workspace() {
   const user = useOutletContext();
   const links = [
     ["/dashboard", "Dashboard"],
+    ...(user.role === "coach" ? [["/planner", "Training Planner"]] : []),
     user.role === "coach" ? ["/workouts", "Workouts"] : ["/training", "My Training"],
     ["/teams", "Teams"],
   ];

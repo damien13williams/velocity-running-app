@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { formatDate } from "../../training";
+import { formatDate, sessionLabel } from "../../training";
 import TrainingLog from "./TrainingLog";
 import { Bars, Empty, Panel, Stat, Trends, WorkoutType, buttonClass, linkClass, primaryClass } from "./DashboardUI";
 import { assignedGroups, coachEntries, decimal, distance, distanceValue, fullName, getDay, groupEntries, isActive,
@@ -61,14 +61,14 @@ function TeamToday({ sessions, teams, unit, today, teamId }) {
   const next = groupEntries(sessions.filter((entry) => isActive(entry) && getDay(entry) > today)).at(0);
   const byId = new Map(teams.map((team) => [team._id, team]));
   return <Panel title="Today's team training" subtitle={formatDate(today)}
-    aside={<Link className={buttonClass} to={`/workouts?${new URLSearchParams({ date: today, ...(teamId && { team: teamId }) })}`}>Create workout</Link>}>
+    aside={<Link className={buttonClass} to={`/planner?${new URLSearchParams({ date: today, create: "1", ...(teamId && { team: teamId }) })}`}>Create workout</Link>}>
     {!todaySessions.length && <Empty>No assigned team workouts today.</Empty>}
     <div className="space-y-3">{todaySessions.map(({ workout, entries }) => {
       const stats = summaries(entries);
       return <article key={workout._id} className="rounded-lg border border-slate-200 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">{workout.title}</h3><WorkoutType type={workout.type} /></div>
-        <p className="mt-1 text-sm text-slate-600">{[byId.get(workout.team)?.name, ...assignedGroups(byId.get(workout.team), entries)].filter(Boolean).join(" · ")}
-          {workout.plannedDistanceKm != null && ` · ${distance(workout.plannedDistanceKm, unit)} per athlete`}</p>
+        <p className="mt-1 text-sm text-slate-600">{[byId.get(workout.team)?.name, ...assignedGroups(byId.get(workout.team), entries), sessionLabel(workout)].filter(Boolean).join(" · ")}
+          {` · ${distance(stats.planned, unit)} scheduled total`}</p>
         <p className="mt-2 text-sm">{entries.length} assigned · {entries.filter((entry) => entry.status === "completed").length} completed · {entries.filter(pending).length} outstanding
           {stats.scheduled > 0 && ` · ${showPercent(percent(stats.completed, stats.scheduled))}`}</p>
         <Link className={`mt-2 inline-block text-sm ${linkClass}`} to={workoutLink(workout, { review: "1" })}>View assigned athletes</Link>
@@ -181,7 +181,8 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
   const range = weeks === 1 ? "This week" : `Last ${weeks} weeks, including this week`;
   return <>
     <nav aria-label="Coach shortcuts" className="flex flex-wrap gap-2">
-      <Link to={`/workouts?${new URLSearchParams({ date: dates.today, ...(selected && { team: selected }) })}`} className={primaryClass}>Create workout</Link>
+      <Link to={`/planner${selected ? `?team=${selected}` : ""}`} className={primaryClass}>Training Planner</Link>
+      <Link to={`/planner?${new URLSearchParams({ templates: "1", ...(selected && { team: selected }) })}`} className={buttonClass}>Workout templates</Link>
       <a href="#feedback" className={buttonClass}>Review submissions</a>
       <a href="#schedule" className={buttonClass}>Training calendar</a>
     </nav>
@@ -213,6 +214,25 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
       <Distribution key={weeks} people={people} teams={teams} period={period} unit={unit} />
     </div>
     {calendar}
+    <Panel title="Weekly mileage targets" subtitle="Coach-set targets for the current week"
+      aside={<Link className={linkClass} to={`/planner${selected ? `?team=${selected}` : ""}`}>Open planner</Link>}>
+      {!(data.targets || []).some((target) => target.week.slice(0, 10) === dates.monday) &&
+        <Empty>No coach-defined targets for this week.</Empty>}
+      <ul className="divide-y divide-slate-100">{(data.targets || []).filter((target) => target.week.slice(0, 10) === dates.monday)
+        .map((target) => {
+          const athlete = people.find((person) => person._id === target.athlete);
+          if (!athlete) return null;
+          const weekStats = summaries(within(entries, dates.monday, dates.sunday)
+            .filter((entry) => entry.athleteId === target.athlete && entry.workout.team === target.team));
+          const difference = weekStats.planned - target.distanceKm;
+          return <li key={target._id} className="py-2 text-sm">
+            <button type="button" className={linkClass} onClick={() => openAthlete(athlete._id)}>{fullName(athlete)}</button>
+            <span className="text-slate-700"> · {teams.find((team) => team._id === target.team)?.name} · {distance(target.distanceKm, unit)} target
+              · {distance(weekStats.planned, unit)} scheduled · {distance(weekStats.actual, unit)} completed
+              {difference !== 0 && ` · ${distance(Math.abs(difference), unit)} ${difference < 0 ? "below" : "above"} target`}</span>
+          </li>;
+        })}</ul>
+    </Panel>
     <Monitoring people={people} entries={entries} period={period} unit={unit} label={range} today={dates.today} openAthlete={openAthlete} />
     {activeAthlete && <AthleteDetail key={athleteId} athlete={activeAthlete}
       entries={entries.filter((entry) => entry.athleteId === athleteId)}

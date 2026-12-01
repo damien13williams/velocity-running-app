@@ -28,4 +28,7 @@ app.use("/api/workouts", workoutRoutes);
 
 app.use("/api/dashboard", require("./routes/dashboardRoutes"));
 
+app.use("/api/planner", require("./routes/plannerRoutes"));
+app.use("/api/workout-templates", require("./routes/workoutTemplateRoutes"));
+
 module.exports = app;

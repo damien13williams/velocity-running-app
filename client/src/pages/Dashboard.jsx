@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { personalizedWorkout } from "../training";
 import { useOutletContext } from "react-router-dom";
 import { useResource } from "../api";
 import { Feedback } from "../components/Workspace";
 import { AthleteDashboard } from "../components/dashboard/AthleteDashboard";
 import { CoachDashboard } from "../components/dashboard/CoachDashboard";
 import { Calendar, Header, Skeleton, buttonClass } from "../components/dashboard/DashboardUI";
-import { coachEntries, dashboardDates, dashboardPath, moveDay } from "../components/dashboard/metrics";
+import { coachEntries, compareWorkouts, dashboardDates, dashboardPath, moveDay } from "../components/dashboard/metrics";
 
 function DashboardCalendar({ data, dates, unit, role, teamId }) {
   const [monday, setMonday] = useState(dates.monday);
@@ -16,13 +17,14 @@ function DashboardCalendar({ data, dates, unit, role, teamId }) {
   const coach = role === "coach";
   const teams = data.teams.filter((team) => !teamId || team._id === teamId);
   const selected = teams.length === 1 ? teams[0]._id : "";
-  const entries = shown ? coach ? coachEntries(shown) : shown.assignments : [];
+  const entries = shown ? coach ? coachEntries(shown) : shown.assignments.map((entry) => ({ ...entry, workout: personalizedWorkout(entry) }))
+    .sort((a, b) => compareWorkouts(a.workout, b.workout)) : [];
   return <div className="space-y-2">
     <Feedback {...resource} />
     <Calendar entries={entries} monday={monday} setMonday={setMonday} today={dates.today}
-      coach={coach} unit={unit} teams={teams} status={!shown ? resource.error ? "Schedule unavailable" : "Loading…" : undefined}
+      coach={coach} unit={unit} teams={teams} targets={shown?.targets} status={!shown ? resource.error ? "Schedule unavailable" : "Loading…" : undefined}
       createLink={coach && teams.length ? (day) =>
-        `/workouts?${new URLSearchParams({ date: day, ...(selected && { team: selected }) })}` : undefined} />
+        `/planner?${new URLSearchParams({ date: day, create: "1", ...(selected && { team: selected }) })}` : undefined} />
   </div>;
 }
 

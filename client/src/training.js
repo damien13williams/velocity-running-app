@@ -48,3 +48,26 @@ export function formatElapsedTime(total) {
   const pad = (value) => String(value).padStart(2, "0");
   return hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
 }
+
+export const workoutTypes = ["easy", "long_run", "tempo", "threshold", "intervals", "vo2_max", "speed", "recovery",
+  "race", "cross_training", "strength", "rest", "other"];
+
+export function sessionLabel(workout) {
+  if (workout.scheduledTime) {
+    const [hour, minute] = workout.scheduledTime.split(":").map(Number);
+    return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+  }
+  return workout.session?.toUpperCase() || "";
+}
+
+export function personalizedWorkout(assignment) {
+  const workout = assignment.workout;
+  return {
+    ...workout,
+    plannedDistanceKm: assignment.plannedDistanceKmOverride ?? workout.plannedDistanceKm,
+    estimatedDurationSeconds: assignment.estimatedDurationOverride ?? workout.estimatedDurationSeconds,
+    description: assignment.instructionsOverride ?? workout.description,
+    targetPace: assignment.targetPaceOverride ?? workout.targetPace,
+    segments: assignment.workoutSegmentsOverride ?? workout.segments,
+  };
+}
