@@ -175,8 +175,6 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
   const currentRoster = new Set(people.map((person) => person._id));
   const activeCount = new Set(period.filter((entry) => currentRoster.has(entry.athleteId) && entry.workout.type !== "rest" &&
     (isActive(entry) || submitted(entry))).map((entry) => entry.athleteId)).size;
-  const assignedCount = new Set(period.filter((entry) => entry.athleteId && entry.workout.type !== "rest" &&
-    (isActive(entry) || submitted(entry))).map((entry) => entry.athleteId)).size;
   const overdue = entries.filter((entry) => pending(entry) && getDay(entry) < dates.today);
   const range = weeks === 1 ? "This week" : `Last ${weeks} weeks, including this week`;
   return <>
@@ -202,7 +200,7 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
         <Stat title="Submission follow-ups" value={overdue.length} caption="Past-due assignments in loaded history" />
         <Stat title="Team completion" value={showPercent(percent(stats.completed, stats.scheduled))} caption="Excludes rest days" />
         <Stat title="Total team mileage" value={distance(stats.actual, unit)} caption={range} />
-        <Stat title="Average athlete mileage" value={distance(assignedCount ? stats.actual / assignedCount : null, unit)} caption="Per athlete with assigned training in this period" />
+        <Stat title="Average athlete mileage" value={distance(stats.averageKm, unit)} caption="Per athlete with assigned training in this period" />
       </div>
     </section>
     <div className="grid items-start gap-4 xl:grid-cols-2">

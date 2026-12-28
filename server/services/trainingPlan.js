@@ -124,6 +124,12 @@ const overrides = {
   targetPaceOverride: { type: String, maxlength: 4000 },
   workoutSegmentsOverride: { type: [segment], default: undefined },
 };
+// Public training data shared by the dashboard and workout list projections.
+const planKeys = [...Object.keys(planFields), ...Object.keys(scheduleFields)];
+const overrideKeys = Object.keys(overrides);
+const workoutFields = ["team scheduledDate archived", ...planKeys].join(" ");
+const assignmentFields = ["workout athlete status actualDistanceKm durationSeconds rpe notes submittedAt completedAt updatedAt", ...overrideKeys].join(" ");
+
 function validateOverrides(body) {
   const values = copyFields(body, overrides);
   if (!Object.keys(values).length || Object.entries(values).some(([key, value]) => value !== null &&
@@ -135,4 +141,5 @@ function validateOverrides(body) {
 }
 
 module.exports = { planFields, scheduleFields, overrides, validId, validNumber, parseDay, dateRange, monday, dayMs,
+  planKeys, overrideKeys, workoutFields, assignmentFields,
   copyFields, validatePlan, validateWorkout, validateOverrides, selectRoster, buildCopies, workoutKey };

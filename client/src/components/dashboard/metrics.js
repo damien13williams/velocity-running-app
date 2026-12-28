@@ -17,9 +17,11 @@ const number = (value) => Number.isFinite(value) && value >= 0 ? value : 0;
 
 export function summaries(entries) {
   const summary = { planned: 0, actual: 0, scheduled: 0, completed: 0, seconds: 0, effort: 0, efforts: 0 };
+  const athletes = new Set();
   for (const entry of entries) {
     const { workout } = entry;
     if (workout.type === "rest" || (workout.archived && !submitted(entry))) continue;
+    if (entry.athleteId) athletes.add(entry.athleteId);
     summary.planned += number(entry.plannedDistanceKmOverride ?? workout.plannedDistanceKm);
     summary.scheduled++;
     if (entry.status !== "completed") continue;
@@ -31,7 +33,9 @@ export function summaries(entries) {
       summary.efforts++;
     }
   }
-  return { ...summary, averageRpe: summary.efforts ? summary.effort / summary.efforts : null };
+  return { ...summary,
+    averageKm: athletes.size ? summary.actual / athletes.size : null,
+    averageRpe: summary.efforts ? summary.effort / summary.efforts : null };
 }
 
 export const percent = (actual, planned) => planned > 0 ? Math.round(actual / planned * 100) : null;

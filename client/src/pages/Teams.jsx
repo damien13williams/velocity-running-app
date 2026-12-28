@@ -172,7 +172,7 @@ function Teams() {
 
                 <InfoCard
                   label="Athletes"
-                  value={selectedTeam.athletes?.length || 0}
+                  value={selectedTeam.memberCount ?? selectedTeam.athletes?.length ?? 0}
                 />
               </div>
 
@@ -207,50 +207,51 @@ function Teams() {
               )}
             </div>
 
-            {/* ROSTER */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="mb-6 text-xl font-bold text-slate-900">
-                Team Roster
-              </h2>
+            {isCoach && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h2 className="mb-6 text-xl font-bold text-slate-900">
+                  Team Roster
+                </h2>
 
-              {!selectedTeam.athletes?.length ? (
-                <p className="text-slate-500">
-                  No athletes have joined this team yet.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {selectedTeam.athletes.map((athlete) => (
-                    <div
-                      key={athlete._id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-4"
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-700">
-                          {athlete.firstName?.[0]}
-                          {athlete.lastName?.[0]}
+                {!selectedTeam.athletes?.length ? (
+                  <p className="text-slate-500">
+                    No athletes have joined this team yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {selectedTeam.athletes.map((athlete) => (
+                      <div
+                        key={athlete._id}
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-4"
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-700">
+                            {athlete.firstName?.[0]}
+                            {athlete.lastName?.[0]}
+                          </div>
+
+                          <div>
+                            <p className="font-semibold text-slate-900">
+                              {athlete.firstName} {athlete.lastName}
+                            </p>
+
+                            <p className="text-sm text-slate-500">
+                              {athlete.email}
+                            </p>
+                          </div>
                         </div>
 
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {athlete.firstName} {athlete.lastName}
-                          </p>
-
-                          <p className="text-sm text-slate-500">
-                            {athlete.email}
-                          </p>
-                        </div>
+                        {isCoach && (
+                          <span className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-500">
+                            Workout assignments coming next
+                          </span>
+                        )}
                       </div>
-
-                      {isCoach && (
-                        <span className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-500">
-                          Workout assignments coming next
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <>

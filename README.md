@@ -1,6 +1,36 @@
 # Velocity Running App
 
-Run `npm --prefix server run dev` and `npm --prefix client run dev` from the repository root. The API defaults to port 5009. Use the URL printed by Vite and sign in with a coach or athlete account. Run `npm --prefix client test` for dashboard calculation tests.
+## Setup
+
+Use the Node version in `.nvmrc` (24.24.0) for both packages. From the repository root, run `nvm install` and `nvm use` if using nvm, then `npm ci --prefix server` and `npm ci --prefix client`.
+
+Create local environment files from [server placeholders](server/.env.example) and [client placeholders](client/.env.example) only if missing. Replace all placeholders. Keep actual settings out of source control. For development use a dedicated MongoDB replica set in `MONGO_URI` and a unique private `JWT_SECRET`. These belong only on the server. Client variables are public at build time.
+
+| Setting | Local development | Isolated staging |
+| --- | --- | --- |
+| Server `NODE_ENV` | `development` | `staging` or `production` |
+| Server `PORT` | `5009` | Platform-provided |
+| Server `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Exact HTTPS frontend origin, e.g. `https://staging.example.invalid` |
+| Client `VITE_API_URL` | `http://localhost:5009/api` | HTTPS API base ending in `/api` |
+
+CORS allows comma-separated origins with no paths, trailing slash or wildcard. Without a list, development (including unset mode) defaults to the two local origins above. Other modes allow no browser origins by default. If Vite changes port, update the list and restart the API. CORS controls browser access. API authorization applies independently.
+
+Run `npm --prefix server run dev` and `npm --prefix client run dev` in separate terminals. Use the Vite URL and a synthetic coach or athlete account.
+
+## Verification
+
+From the repository root run the same checks as [CI](.github/workflows/verify.yml) after installing dependencies.
+
+```sh
+npm test --prefix server
+npm test --prefix client
+npm run lint --prefix client
+npm run build --prefix client
+```
+
+Both package test scripts name the required suite files. Each file must contribute a real passing test, even when another suite passes. New test files are discovered automatically. Add required suites to the corresponding package test script and update those paths on rename. Server tests start an ephemeral single-node MongoDB replica set and an HTTP listener on loopback. The first run needs access to download the MongoDB binary. No configured database, application server, account or environment file is required. Tests generate synthetic data and use only the temporary replica URI. Two intentional write failures exercise rollback and can print MongoBulkWriteError. If binary download or loopback access is unavailable, the suite fails. Never substitute a shared database.
+
+## Dashboard calculations
 
 Dashboard mileage is grouped by scheduled workout day. Weeks run Monday through Sunday in the viewer’s local calendar, and workout dates use UTC calendar keys so their labels stay on the intended day. Planned distance is counted once per eligible athlete assignment. Completed distance, duration, and RPE come from completed logs. Rest days are excluded from completion rates and training totals. Archived workouts remain in historical totals when they have submissions. Team average mileage uses the distinct athletes with eligible assignments during each period, including athletes who have yet to log their workouts.
 

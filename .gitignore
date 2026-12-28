@@ -15,3 +15,14 @@ npm-debug.log*
 
 # macOS
 .DS_Store
+!server/.env.example
+!client/.env.example
+
+# Internal planning, agent coordination and QA evidence (local only)
+/docs/
+/AGENTS.md
+/ultron*.md
+/agent-handoffs.md
+/implementation-plan.md
+/project-status.md
+/client/README.md

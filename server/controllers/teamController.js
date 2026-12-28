@@ -1,6 +1,7 @@
 const Team = require("../models/Team");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
+const { teamScope, ownsTeam, onRoster, athleteTeam } = require("../services/teamAccess");
 
 // Generate a random team join code
 const generateJoinCode = () => {
@@ -52,24 +53,12 @@ const getMyTeams = async (req, res) => {
     const userId = req.user._id;
     const role = req.user.role;
 
-    let teams;
-
-    if (role === "coach") {
-      // Find teams this coach manages
-      teams = await Team.find({ coach: userId })
+    const query = Team.find(teamScope(req.user)).sort({ createdAt: -1 });
+    const teams = role === "coach"
+      ? await query.select("name description athletes trainingGroups updatedAt")
         .populate("athletes", "firstName lastName email role")
-        .sort({ createdAt: -1 });
-    } else if (role === "athlete") {
-      // Find teams this athlete belongs to
-      teams = await Team.find({ athletes: userId })
-        .select("-joinCode -trainingGroups")
-        .populate("coach", "firstName lastName email")
-        .sort({ createdAt: -1 });
-    } else {
-      return res.status(403).json({
-        message: "Access denied",
-      });
-    }
+      : (await query.select("name description athletes trainingGroups coach")
+        .populate("coach", "firstName lastName").lean()).map((team) => athleteTeam(team, userId));
 
     return res.status(200).json({
       count: teams.length,
@@ -111,11 +100,7 @@ const joinTeam = async (req, res) => {
     const athleteId = req.user._id;
 
     // Check whether the athlete already belongs to the team
-    const alreadyJoined = team.athletes.some(
-      (id) => id.toString() === athleteId.toString()
-    );
-
-    if (alreadyJoined) {
+    if (onRoster(team, athleteId)) {
       return res.status(409).json({
         message: "You are already a member of this team",
       });
@@ -155,45 +140,19 @@ const getTeamById = async (req, res) => {
       });
     }
 
-    // 2. Find the team and retrieve coach/athlete information
-    const team = await Team.findById(id)
-      .populate("coach", "firstName lastName email role")
-      .populate("athletes", "firstName lastName email role");
+    const query = Team.findById(id)
+      .select("name description coach athletes trainingGroups updatedAt" + (req.user.role === "coach" ? " joinCode" : ""))
+      .populate("coach", "firstName lastName");
+    if (req.user.role === "coach") query.populate("athletes", "firstName lastName email role");
+    const team = await query;
+    if (!team) return res.status(404).json({ message: "Team not found" });
 
-    if (!team) {
-      return res.status(404).json({
-        message: "Team not found",
-      });
+    const isCoach = ownsTeam(team, req.user);
+    if (!isCoach && !(req.user.role === "athlete" && onRoster(team, req.user._id))) {
+      return res.status(403).json({ message: "You do not have permission to view this team" });
     }
 
-    // 3. Check whether the logged-in user is the coach
-    const isCoach =
-      team.coach?._id.toString() === req.user._id.toString();
-
-    // 4. Check whether the logged-in user is on the roster
-    const isAthlete = team.athletes.some(
-      (athlete) =>
-        athlete._id.toString() === req.user._id.toString()
-    );
-
-    // 5. Prevent users outside the team from accessing it
-    if (!isCoach && !isAthlete) {
-      return res.status(403).json({
-        message: "You do not have permission to view this team",
-      });
-    }
-
-    // 6. Return team information
-    // Only the coach receives the private join code.
-    const teamData = team.toObject();
-
-    if (!isCoach) {
-      delete teamData.joinCode;
-      teamData.trainingGroups = (teamData.trainingGroups || [])
-        .filter((group) => group.athletes.some((id) => String(id) === String(req.user._id)))
-        .map(({ _id, name }) => ({ _id, name }));
-    }
-
+    const teamData = isCoach ? team : athleteTeam(team, req.user._id);
     return res.status(200).json({
       team: teamData,
       athleteCount: team.athletes.length,
@@ -215,7 +174,7 @@ const saveTrainingGroups = async (req, res) => {
       typeof revision !== "string" || !Number.isFinite(Date.parse(revision))) {
     return res.status(400).json({ message: "Invalid training group request." });
   }
-  const team = await Team.findOne({ _id: id, coach: req.user._id })
+  const team = await Team.findOne({ _id: id, ...teamScope(req.user) })
     .populate("athletes", "role");
   if (!team) return res.status(404).json({ message: "Team not found." });
 
@@ -241,9 +200,9 @@ const saveTrainingGroups = async (req, res) => {
   }
 
   const updated = await Team.findOneAndUpdate(
-    { _id: team._id, coach: req.user._id, updatedAt: new Date(revision) },
+    { _id: team._id, ...teamScope(req.user), updatedAt: new Date(revision) },
     { $set: { trainingGroups: groups.map(({ _id, name, athletes }) => ({ ...(_id && { _id }), name, athletes })) } },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   ).select("trainingGroups updatedAt");
   if (!updated) return res.status(409).json({ message: "The team changed. Reopen it before saving groups again." });
   return res.json(updated);

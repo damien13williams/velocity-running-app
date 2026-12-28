@@ -148,12 +148,11 @@ export function Trends({ entries, monday, unit, coach = false }) {
     const end = moveDay(start, 6);
     const weekly = entries.filter((entry) => getDay(entry) >= start && getDay(entry) <= end);
     const stats = summaries(weekly);
-    const assigned = new Set(weekly.filter((entry) => entry.athleteId && entry.workout.type !== "rest" && (isActive(entry) || entry.status !== "assigned")).map((entry) => entry.athleteId)).size;
     return { id: start, title: `Week of ${formatDate(start)}`,
       label: new Date(start).toLocaleDateString([], { month: "numeric", day: "numeric", timeZone: "UTC" }),
       planned: distanceValue(stats.planned, unit), actual: distanceValue(stats.actual, unit),
       completion: stats.scheduled ? stats.completed / stats.scheduled * 100 : null,
-      effort: stats.averageRpe, average: assigned ? distanceValue(stats.actual / assigned, unit) : null, duration: stats.seconds / 60 };
+      effort: stats.averageRpe, average: stats.averageKm == null ? null : distanceValue(stats.averageKm, unit), duration: stats.seconds / 60 };
   });
   const selected = metrics[metric];
   return <Panel title={coach ? "Team training analytics" : "Training trends"}

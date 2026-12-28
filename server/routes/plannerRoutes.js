@@ -2,12 +2,12 @@ const express = require("express");
 const mongoose = require("mongoose");
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
-const Team = require("../models/Team");
+const { onRoster, ownedTeam, lockTeam } = require("../services/teamAccess");
 const User = require("../models/User");
 const Workout = require("../models/Workout");
 const Assignment = require("../models/WorkoutAssignment");
 const Target = require("../models/WeeklyMileageTarget");
-const { ownedTeam, resolveAthletes } = require("../controllers/workoutController");
+const { resolveAthletes } = require("../controllers/workoutController");
 const { validId, monday, validNumber, dayMs, buildCopies, workoutKey, overrides } = require("../services/trainingPlan");
 
 const router = express.Router();
@@ -21,11 +21,14 @@ router.put("/mileage-targets", async (req, res) => {
   }
   const team = await ownedTeam(req, res, teamId);
   if (!team) return;
-  if (!team.athletes.some((id) => id.equals(athleteId)) || !(await User.exists({ _id: athleteId, role: "athlete" }))) {
+  if (!onRoster(team, athleteId) || !(await User.exists({ _id: athleteId, role: "athlete" }))) {
     return res.status(404).json({ message: "Athlete is not on this team's roster." });
   }
-  const target = await Target.findOneAndUpdate({ team: team._id, athlete: athleteId, week },
-    { $set: { distanceKm } }, { upsert: true, new: true, runValidators: true });
+  const target = await mongoose.connection.transaction(async (session) => {
+    await lockTeam(team._id, req.user, session, [athleteId]);
+    return Target.findOneAndUpdate({ team: team._id, athlete: athleteId, week },
+      { $set: { distanceKm } }, { upsert: true, returnDocument: "after", runValidators: true, session });
+  });
   return res.json({ target });
 });
 
@@ -53,12 +56,14 @@ router.post("/duplicate-week", async (req, res) => {
   if (workouts.length !== ids.length) return res.status(400).json({ message: "Select active workouts from the source week." });
   if (sourceGroupId) {
     const group = sourceTeam.trainingGroups.id(sourceGroupId);
-    const matches = group && await Assignment.distinct("workout", { workout: { $in: ids }, athlete: { $in: group.athletes } });
+    const members = group?.athletes.filter((id) => onRoster(sourceTeam, id));
+    const matches = members && await Assignment.distinct("workout", { workout: { $in: ids }, athlete: { $in: members } });
     if (!matches || matches.length !== ids.length) {
       return res.status(400).json({ message: "Select workouts assigned to the source group's current members." });
     }
   }
-  const settings = await Assignment.find({ workout: { $in: ids }, athlete: { $in: athletes } })
+  const sharedAthletes = athletes.filter((id) => onRoster(sourceTeam, id));
+  const settings = await Assignment.find({ workout: { $in: ids }, athlete: { $in: sharedAthletes } })
     .select(["workout", "athlete", ...Object.keys(overrides)].join(" ")).lean();
   const bySource = new Map(settings.map((item) => [`${item.workout}:${item.athlete}`, item]));
   const copies = buildCopies(workouts, sourceWeek, destinationWeek, team._id, req.user._id, athletes, bySource);
@@ -66,9 +71,10 @@ router.post("/duplicate-week", async (req, res) => {
   try {
     const result = await mongoose.connection.transaction(async (session) => {
       // Serialize copies into the same team so conflict checks see earlier successful copies.
-      const lock = await Team.updateOne({ _id: team._id, coach: req.user._id, athletes: { $all: athletes } },
-        { $inc: { plannerRevision: 1 } }, { timestamps: false, session });
-      if (!lock.matchedCount) throw Object.assign(new Error("Destination roster changed. Reload the planner."), { status: 409 });
+      if (!sourceTeam._id.equals(team._id)) {
+        await lockTeam(sourceTeam._id, req.user, session, sharedAthletes);
+      }
+      await lockTeam(team._id, req.user, session, athletes);
       const existing = await Workout.find({ team: team._id, archived: { $ne: true },
         scheduledDate: { $gte: destinationWeek, $lt: new Date(+destinationWeek + 7 * dayMs) } })
         .select("title scheduledDate session scheduledTime").session(session).lean();
@@ -101,6 +107,7 @@ router.post("/duplicate-week", async (req, res) => {
 
 router.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
+  if (error.status === 409) return res.status(409).json({ message: error.message });
   console.error("Planner request failed", error.name);
   return res.status(500).json({ message: "Could not save planning changes." });
 });

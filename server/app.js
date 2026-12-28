@@ -8,7 +8,7 @@ const workoutRoutes = require("./routes/workoutRoutes");
 const app = express();
 
 // Middleware
-app.use(cors());
+app.use(cors(require("./config/cors")()));
 app.use(express.json());
 
 // Test route

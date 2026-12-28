@@ -4,32 +4,15 @@ const User = require("../models/User");
 const Workout = require("../models/Workout");
 const WorkoutAssignment = require("../models/WorkoutAssignment");
 
-const { validId, validNumber, validateWorkout, validateOverrides, selectRoster } = require("../services/trainingPlan");
-const submissionStatuses = ["completed", "missed", "skipped"];
+const { validId, validNumber, validateWorkout, validateOverrides, selectRoster, workoutFields, assignmentFields } = require("../services/trainingPlan");
+const { ownedTeam, onRoster, lockTeam, teamScope, personalAssignments, submissionStatuses } = require("../services/teamAccess");
 const requestError = (status, message) => Object.assign(new Error(message), { status });
 
 async function lockWorkout(id, session) {
   const workout = await Workout.findOneAndUpdate({ _id: id }, { $inc: { plannerRevision: 1 } },
-    { new: true, timestamps: false, session });
+    { returnDocument: "after", timestamps: false, session });
   if (!workout) throw requestError(404, "Workout not found.");
   return workout;
-}
-
-async function ownedTeam(req, res, teamId) {
-  if (!validId(teamId)) {
-    res.status(400).json({ message: "Invalid team ID" });
-    return null;
-  }
-  const team = await Team.findById(teamId);
-  if (!team) {
-    res.status(404).json({ message: "Team not found" });
-    return null;
-  }
-  if (!team.coach.equals(req.user._id)) {
-    res.status(403).json({ message: "Access denied" });
-    return null;
-  }
-  return team;
 }
 
 async function resolveAthletes(req, res, team) {
@@ -60,9 +43,7 @@ const createWorkout = async (req, res) => {
   const definition = { ...fields, team: team._id, coach: req.user._id };
   const result = await mongoose.connection.transaction(async (session) => {
     // Coordinate destination writes with whole-week copies.
-    const lock = await Team.updateOne({ _id: team._id, coach: req.user._id, ...(athletes.length && { athletes: { $all: athletes } }) },
-      { $inc: { plannerRevision: 1 } }, { timestamps: false, session });
-    if (!lock.matchedCount) throw requestError(409, "The team roster changed. Reload and try again.");
+    await lockTeam(team._id, req.user, session, athletes);
     const [workout] = await Workout.create([definition], { session });
     const assignments = athletes.length ? await WorkoutAssignment.insertMany(
       athletes.map((athlete) => ({ workout: workout._id, athlete })), { session }
@@ -95,6 +76,7 @@ const updateWorkout = async (req, res) => {
     return res.status(400).json({ message: "Invalid archive status" });
   }
   const result = await mongoose.connection.transaction(async (session) => {
+    await lockTeam(workout.team, req.user, session);
     const current = await lockWorkout(workout._id, session);
     const { error, fields } = validateWorkout({
       ...current.toObject(),
@@ -127,6 +109,7 @@ const assignWorkout = async (req, res) => {
   const athletes = await resolveAthletes(req, res, team);
   if (!athletes) return;
   await mongoose.connection.transaction(async (session) => {
+    await lockTeam(team._id, req.user, session, athletes);
     const current = await lockWorkout(workout._id, session);
     if (current.archived) throw requestError(409, "Restore this workout before assigning it.");
     const now = new Date();
@@ -159,6 +142,7 @@ const submitWorkout = async (req, res) => {
   const assignment = await mongoose.connection.transaction(async (session) => {
     // Taking the same lock as plan edits prevents a save from moving a workout as its first log arrives.
     const workout = await lockWorkout(existing.workout, session);
+    await lockTeam(workout.team, req.user, session);
     if (workout.archived) throw requestError(409, "This workout is archived.");
     const previous = await WorkoutAssignment.findOne(filter).session(session).lean();
     if (!previous) throw requestError(404, "Assignment not found.");
@@ -167,7 +151,7 @@ const submitWorkout = async (req, res) => {
       filter,
       { status, actualDistanceKm, durationSeconds, rpe, notes: notes.trim(),
         submittedAt: now, completedAt: status === "completed" ? previous.completedAt || now : null },
-      { new: true, runValidators: true, session }
+      { returnDocument: "after", runValidators: true, session }
     );
   });
   return res.json({ assignment });
@@ -179,14 +163,15 @@ const getTeamWorkouts = async (req, res) => {
     const { teamId } = req.params;
     if (!(await ownedTeam(req, res, teamId))) return;
 
-    const workouts = await Workout.find({ team: teamId })
+    const workouts = await Workout.find({ team: teamId }).select(workoutFields)
       .sort({ scheduledDate: -1 })
       .lean();
 
     const assignments = await WorkoutAssignment.find({
       workout: { $in: workouts.map((w) => w._id) },
     })
-      .populate("athlete", "firstName lastName email")
+      .select(assignmentFields)
+      .populate("athlete", "firstName lastName")
       .lean();
 
     const assignmentsByWorkout = new Map();
@@ -217,20 +202,19 @@ const getTeamWorkouts = async (req, res) => {
 // Athlete retrieves their own assigned workouts
 const getMyWorkouts = async (req, res) => {
   try {
+    const teams = await Team.find(teamScope(req.user)).select("_id").lean();
     const assignments = await WorkoutAssignment.find({
       athlete: req.user._id,
     })
+      .select(assignmentFields)
       .populate({
         path: "workout",
-        populate: [
-          { path: "team", select: "name" },
-          { path: "coach", select: "firstName lastName" },
-        ],
+        select: workoutFields,
+        populate: { path: "team", select: "name" },
       })
       .lean();
 
-    const results = assignments
-      .filter((assignment) => assignment.workout)
+    const results = personalAssignments(assignments, teams)
       .sort((a, b) => {
         const time = (workout) => workout.scheduledTime || ({ am: "00:00", pm: "12:00" })[workout.session] || "24:00";
         return a.workout.scheduledDate.toISOString().slice(0, 10).localeCompare(b.workout.scheduledDate.toISOString().slice(0, 10)) ||
@@ -256,15 +240,16 @@ async function updateOverrides(req, res) {
   if (!entry?.workout) return res.status(404).json({ message: "Assignment not found." });
   const team = await ownedTeam(req, res, String(entry.workout.team));
   if (!team) return;
-  if (!team.athletes.some((athlete) => athlete.equals(entry.athlete))) {
+  if (!onRoster(team, entry.athlete)) {
     return res.status(404).json({ message: "Athlete is no longer on this team." });
   }
   if (entry.workout.archived) return res.status(409).json({ message: "Restore the workout before editing assignments." });
   const assignment = await mongoose.connection.transaction(async (session) => {
+    await lockTeam(team._id, req.user, session, [entry.athlete]);
     const current = await lockWorkout(entry.workout._id, session);
     if (current.archived) throw requestError(409, "Restore the workout before editing assignments.");
     const updated = await WorkoutAssignment.findOneAndUpdate({ _id: id, status: "assigned" },
-      { $set: updates }, { new: true, runValidators: true, session });
+      { $set: updates }, { returnDocument: "after", runValidators: true, session });
     if (!updated) throw requestError(409, "Submitted workouts cannot be individualized.");
     return updated;
   });
@@ -279,6 +264,5 @@ module.exports = {
   assignWorkout,
   submitWorkout,
   updateOverrides,
-  ownedTeam,
   resolveAthletes,
 };
