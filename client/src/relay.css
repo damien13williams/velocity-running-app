@@ -1,0 +1,79 @@
+@theme {
+  --color-slate-950: #221f32;
+  --color-slate-900: #15232b;
+  --color-slate-800: #37334a;
+  --color-slate-700: #45435a;
+  --color-slate-600: #52616a;
+  --color-slate-500: #596771;
+  --color-slate-400: #879499;
+  --color-slate-300: #bacac6;
+  --color-slate-200: #dce4e2;
+  --color-slate-100: #f1f4f3;
+  --color-slate-50: #f9fcf6;
+  --color-emerald-400: #70e3c4;
+  --color-emerald-500: #087b63;
+  --color-emerald-600: #087b63;
+  --color-emerald-700: #076c57;
+  --color-emerald-800: #075f50;
+  --color-emerald-100: #def6ef;
+  --color-emerald-50: #eefaf6;
+  --font-sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --shadow-sm: 0 2px 4px #15232b06;
+}
+
+@layer base {
+  body { color: var(--color-slate-900); background: var(--color-slate-100); font-variant-numeric: tabular-nums; }
+  h1,h2,h3 { letter-spacing: -.025em; text-wrap: balance; }
+  main,dialog { overflow-wrap: anywhere; }
+  :where(button,select,summary,input[type=checkbox],input[type=radio]) { cursor: pointer; }
+  :disabled { cursor: not-allowed; opacity: .65; }
+  input,select,textarea { max-width:100%; min-width:0; accent-color:var(--color-emerald-600); }
+  :where(button,select,input:not([type=checkbox],[type=radio]),summary) { min-height:40px; }
+  :where(button,a) { touch-action: manipulation; }
+  :where(input[type=checkbox], input[type=radio]) { width:18px;height:18px;flex-shrink:0; }
+  :where(summary) { padding-block:.55rem; }
+  :where(th) { background:var(--color-slate-50); }
+}
+/* Only interactive boundaries use the stronger neutral. */
+:is(input, select, textarea, button.border, a.border):not(:disabled) {
+  border-color: #60767a;
+}
+.rail button.border { border-color: #bacac6; }
+:focus-visible { outline:3px solid #087b63 !important; outline-offset:3px; box-shadow:0 0 0 3px white; }
+.rail :focus-visible { outline-color:#70e3c4 !important; box-shadow:none; }
+.team-surface { --team-accent:var(--color-emerald-600); --team-tint:var(--color-emerald-100); }
+.team-surface [aria-current=date] { color:var(--team-accent); background:var(--team-tint); border-radius:.5rem; padding:.25rem .5rem; }
+.rail { color:#dad8e6; background:#221f32; }
+.rail a[aria-current=page] { color:#70e3c4; background:#70e3c419; }
+.rail a:hover { color:white; background:#ffffff14; }
+.rail select option { background:#221f32; color:white; }
+.relay-today article { background:#221f32; color:white; padding:1.25rem; border:none; }
+.relay-today article :is(p,summary,a) { color:#e1e5eb; }
+.relay-today article h3 { font-size:1.3rem; }
+.relay-today article a:last-child { background:#70e3c4; color:#221f32; padding:.75rem 1rem; border-radius:.6rem; text-align:center; flex:1; }
+.relay-today article a:first-child { align-self:center; }
+.relay-auth { background:#221f32; position:relative; isolation:isolate; overflow:hidden; }
+.relay-auth::before { content:""; position:absolute; z-index:-1; width:120%;height:55%;right:-50%;bottom:-22%; border-radius:100vw; border:2px solid #70e3c4; transform:rotate(-35deg); box-shadow:0 0 0 22px #221f32,0 0 0 24px #70e3c4aa,0 0 0 46px #221f32,0 0 0 48px #70e3c477,0 0 0 70px #221f32,0 0 0 72px #70e3c444; }
+@media(max-width:639px) {
+  :where(main,dialog) :is(input,textarea,select) { font-size:16px; }
+  :where(main,dialog) :is(button,summary,select,input:not([type=checkbox],[type=radio])) { min-height:44px; }
+  main h1 { font-size:1.65rem; }
+  dialog fieldset { min-width:0; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+}
+
+/* Keep focused controls clear of the compact navigation. */
+@media (max-width:1023px) {
+  html { scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
+  main { padding-bottom:calc(6rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width:639px) {
+  .relay-log table, .relay-log tbody { display:block; min-width:0; }
+  .relay-log thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .relay-log tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding-block:.5rem; }
+  .relay-log td { padding:.25rem; }
+  .relay-log td:first-child,.relay-log td:last-child { grid-column:1/-1; max-width:none; }
+  .relay-log td::before { display:block; content:attr(data-label); font-size:.75rem; color:var(--color-slate-600); }
+}

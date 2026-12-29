@@ -56,7 +56,8 @@ function MileageProgress({ entries, dates, unit, targets, teams }) {
   );
 }
 
-export function AthleteDashboard({ data, dates, unit, calendar }) {
+export function AthleteDashboard({ data, dates, unit, calendar, teamId }) {
+  const plan = teamId ? `/training?team=${teamId}` : "/training";
   const { teams } = data;
   const entries = data.assignments.map((entry) => ({ ...entry, workout: personalizedWorkout(entry) }))
     .sort((a, b) => compareWorkouts(a.workout, b.workout));
@@ -68,17 +69,10 @@ export function AthleteDashboard({ data, dates, unit, calendar }) {
   const history = entries.filter(submitted).toSorted((a, b) => getDay(b).localeCompare(getDay(a))).slice(0, 8);
   const log = todays.find(pending) || overdue.at(-1);
   return <>
-    <nav aria-label="Athlete shortcuts" className="flex flex-wrap gap-2">
-      <Link className={primaryClass} to={log ? trainingLink(log, true) : "/training"}>Log training</Link>
-      <a className={buttonClass} href="#schedule">View schedule</a>
-      <Link className={buttonClass} to="/training">Assigned workouts</Link>
-      <a className={buttonClass} href="#training-log">Training history</a>
-      <Link className={buttonClass} to="/teams">Join a team</Link>
-    </nav>
     <div className="grid items-start gap-4 xl:grid-cols-[1.25fr_1fr]">
       <MileageProgress entries={entries} dates={dates} unit={unit} teams={teams}
         targets={(data.targets || []).filter((target) => target.week.slice(0, 10) === dates.monday)} />
-      <Panel title="Today's training" subtitle={formatDate(dates.today)}>
+      <Panel className="relay-today order-first" title="Today's training" subtitle={formatDate(dates.today)}>
         {todays.length === 0 && <Empty>No workouts scheduled today.</Empty>}
         <div className="space-y-3">{todays.map((entry) => {
           const team = teams.find((item) => item._id === entry.workout.team);
@@ -106,6 +100,13 @@ export function AthleteDashboard({ data, dates, unit, calendar }) {
         </div>
       </Panel>
     </div>
+    <nav aria-label="Athlete shortcuts" className="flex flex-wrap gap-2">
+      <Link className={primaryClass} to={log ? trainingLink(log, true) : plan}>Log training</Link>
+      <a className={buttonClass} href="#schedule">View schedule</a>
+      <Link className={buttonClass} to={plan}>Assigned workouts</Link>
+      <a className={buttonClass} href="#training-log">Training history</a>
+      <Link className={buttonClass} to="/teams">Join a team</Link>
+    </nav>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <Stat title="Completed workouts" value={`${weekly.completed} / ${weekly.scheduled}`} caption="This week, excluding rest days" />
       <Stat title="Weekly duration" value={duration(weekly.seconds)} />
@@ -115,7 +116,7 @@ export function AthleteDashboard({ data, dates, unit, calendar }) {
     </div>
     {calendar}
     <Trends entries={entries} monday={dates.monday} unit={unit} />
-    <Panel title="Recent training log" id="training-log" aside={<Link className={linkClass} to="/training">All training</Link>}>
+    <Panel title="Recent training log" id="training-log" aside={<Link className={linkClass} to={plan}>All training</Link>}>
       <TrainingLog entries={history} unit={unit} />
     </Panel>
     <Panel title="Teams & training groups" aside={<Link className={linkClass} to="/teams">View teams</Link>}>

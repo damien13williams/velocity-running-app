@@ -1,3 +1,4 @@
+import Profile from "./pages/Profile";
 import { Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
 import UserManagement from "./pages/UserManagement";
@@ -16,13 +17,15 @@ function App() {
       <Route path="/signup" element={<Signup />} />
       <Route element={<Session />}>
         <Route element={<RoleRoute roles={["admin"]} />}>
-          <Route path="/admin/users" element={<UserManagement />} />
+          <Route element={<Workspace />}><Route path="/admin/users" element={<UserManagement />} /></Route>
         </Route>
         <Route element={<RoleRoute roles={["coach", "athlete"]} />}>
           <Route element={<Workspace />}>
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/teams" element={<Teams />} />
+            <Route path="/profile" element={<Profile />} />
+              <Route path="/teams" element={<Teams />} />
             <Route element={<RoleRoute roles={["coach"]} />}>
+              <Route path="/teams/:teamId/athletes/:athleteId" element={<Profile />} />
               <Route path="/planner" element={<TrainingPlanner />} />
               <Route path="/workouts" element={<CoachWorkouts />} />
             </Route>

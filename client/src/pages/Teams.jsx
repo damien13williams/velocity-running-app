@@ -44,6 +44,7 @@ function Teams() {
       setShowCreateForm(false);
 
       teamList.reload();
+      window.dispatchEvent(new Event("velocity:teams"));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -66,6 +67,7 @@ function Teams() {
       setJoinCode("");
 
       teamList.reload();
+      window.dispatchEvent(new Event("velocity:teams"));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -93,14 +95,14 @@ function Teams() {
               {selectedTeam
                 ? selectedTeam.name
                 : isCoach
-                ? "Manage Your Teams"
+                ? "Teams & groups"
                 : "My Teams"}
             </h1>
 
             <p className="mt-2 text-slate-500">
               {isCoach
                 ? "Create teams, manage rosters, and prepare training."
-                : "Connect with your coach and teammates."}
+                : "View your training groups or join a team."}
             </p>
           </div>
 
@@ -115,7 +117,7 @@ function Teams() {
             isCoach && (
               <button
                 onClick={() => setShowCreateForm(!showCreateForm)}
-                className="rounded-lg bg-emerald-500 px-5 py-3 font-semibold text-slate-950 hover:bg-emerald-400"
+                className="rounded-lg bg-emerald-400 px-5 py-3 font-semibold text-slate-950 hover:bg-emerald-400"
               >
                 + Create Team
               </button>
@@ -241,11 +243,11 @@ function Teams() {
                           </div>
                         </div>
 
-                        {isCoach && (
-                          <span className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-500">
-                            Workout assignments coming next
-                          </span>
-                        )}
+                        <Link className="font-semibold text-emerald-800 hover:underline"
+                          to={`/teams/${selectedTeam._id}/athletes/${athlete._id}`}
+                          aria-label={`View profile for ${athlete.firstName} ${athlete.lastName}`}>
+                          View profile →
+                        </Link>
                       </div>
                     ))}
                   </div>
@@ -332,7 +334,7 @@ function Teams() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-emerald-500 px-6 py-3 font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                    className="rounded-lg bg-emerald-400 px-6 py-3 font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
                   >
                     {submitting ? "Joining..." : "Join Team"}
                   </button>

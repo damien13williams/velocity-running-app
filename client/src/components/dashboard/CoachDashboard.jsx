@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { formatDate, sessionLabel } from "../../training";
 import TrainingLog from "./TrainingLog";
 import { Bars, Empty, Panel, Stat, Trends, WorkoutType, buttonClass, linkClass, primaryClass } from "./DashboardUI";
-import { assignedGroups, coachEntries, decimal, distance, distanceValue, fullName, getDay, groupEntries, isActive,
+import { mileageLabels, assignedGroups, coachEntries, decimal, distance, distanceValue, fullName, getDay, groupEntries, isActive,
   moveDay, pending, percent, showPercent, submissionDate, submitted, summaries, within, workoutLink } from "./metrics";
 
 const time = (entry) => Date.parse(submissionDate(entry)) || 0;
@@ -13,8 +13,9 @@ function roster(teams) {
   const people = new Map();
   for (const team of teams) {
     for (const athlete of team.athletes.filter((person) => person.role === "athlete")) {
-      const person = people.get(athlete._id) || { ...athlete, groups: [], teams: [] };
+      const person = people.get(athlete._id) || { ...athlete, groups: [], teams: [], memberships: [] };
       person.teams.push(team.name);
+      person.memberships.push(team);
       const group = team.trainingGroups?.find(({ athletes }) => athletes.includes(athlete._id));
       if (group) person.groups.push({ id: group._id, name: `${team.name} · ${group.name}` });
       people.set(athlete._id, person);
@@ -111,14 +112,15 @@ function Monitoring({ people, entries, period, unit, openAthlete, today, label }
       </select>
     </div>}>
     {!rows.length ? <Empty>{people.length ? "No athletes match these filters." : "No athletes on this roster yet."}</Empty> :
-      <div className="overflow-x-auto"><table className="w-full min-w-[53rem] text-left text-sm">
+      <div className="overflow-x-auto" role="region" aria-label="Scrollable athlete statistics" tabIndex={0}><table className="w-full min-w-[53rem] text-left text-sm">
         <thead className="border-b border-slate-200 text-xs text-slate-600"><tr>
           {["Athlete", "Training group", "Planned", "Completed", "% of mileage", "Workouts", "Avg. RPE", "Last submission", "Past due"].map((heading) =>
             <th key={heading} scope="col" className="p-2 font-semibold">{heading}</th>)}
         </tr></thead>
         <tbody>{rows.map(({ person, name, weekly, last, overdue }) => <tr key={person._id} className="border-b border-slate-100">
           <td className="p-2"><button type="button" className={linkClass} onClick={() => openAthlete(person._id)}>{name}</button>
-            <p className="text-xs text-slate-600">{person.teams.join(", ")}</p></td>
+            {person.memberships.map(team => <Link key={team._id} className="block py-1 text-xs font-semibold text-emerald-800 hover:underline"
+              to={`/teams/${team._id}/athletes/${person._id}`}>{team.name} · Profile →</Link>)}</td>
           <td className="p-2">{person.groups.map(({ name }) => name).join(", ") || "—"}</td>
           <td className="p-2">{distance(weekly.planned, unit)}</td><td className="p-2">{distance(weekly.actual, unit)}</td>
           <td className="p-2">{showPercent(percent(weekly.actual, weekly.planned))}</td>
@@ -139,9 +141,10 @@ function Distribution({ people, teams, period, unit }) {
     return { id: group._id, label: group.name, title: `${team.name} · ${group.name} · ${count} assigned`,
       value: count ? distanceValue(summaries(entries).actual / count, unit) : null };
   }));
+  const labels = mileageLabels(people);
   const individualBars = people.map((person) => {
     const entries = eligible.filter((entry) => entry.athleteId === person._id);
-    return { id: person._id, title: fullName(person), label: person.lastName,
+    return { id: person._id, title: fullName(person), label: labels.get(person._id),
       value: entries.length ? distanceValue(summaries(entries).actual, unit) : null };
   }).filter((item) => item.value !== null).sort((a, b) => b.value - a.value);
   const [page, setPage] = useState(0);
@@ -150,7 +153,7 @@ function Distribution({ people, teams, period, unit }) {
     aside={groupBars.length > 0 && <select className={buttonClass} aria-label="Distribution breakdown"
       value={grouped ? "group" : "athlete"} onChange={(event) => { setGrouped(event.target.value === "group"); setPage(0); }}>
       <option value="athlete">By athlete</option><option value="group">By group</option></select>}>
-    {data.length ? <Bars data={data.slice(page * 10, (page + 1) * 10)}
+    {data.length ? <Bars wrapLabels={!grouped} data={data.slice(page * 10, (page + 1) * 10)}
       series={[{ key: "value", label: grouped ? "Completed per assigned athlete" : "Completed mileage", color: "bg-emerald-600" }]}
       unit={` ${unit}`} description="Select or hover over a bar to see the breakdown." /> : <Empty>No workouts assigned in this period.</Empty>}
     {data.length > 10 && <div className="mt-3 flex gap-2">
@@ -179,7 +182,7 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
   const range = weeks === 1 ? "This week" : `Last ${weeks} weeks, including this week`;
   return <>
     <nav aria-label="Coach shortcuts" className="flex flex-wrap gap-2">
-      <Link to={`/planner${selected ? `?team=${selected}` : ""}`} className={primaryClass}>Training Planner</Link>
+      <Link to={`/planner${selected ? `?team=${selected}` : ""}`} className={primaryClass}>Open planner →</Link>
       <Link to={`/planner?${new URLSearchParams({ templates: "1", ...(selected && { team: selected }) })}`} className={buttonClass}>Workout templates</Link>
       <a href="#feedback" className={buttonClass}>Review submissions</a>
       <a href="#schedule" className={buttonClass}>Training calendar</a>
@@ -193,16 +196,23 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
         </select>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat title="Teams managed" value={teams.length} caption="In this view" />
-        <Stat title="Athletes coached" value={people.length} caption="Unique current roster members" />
-        <Stat title="Active athletes" value={activeCount} caption={`With training assigned · ${range}`} />
-        <Stat title="Workouts completed" value={`${stats.completed} / ${stats.scheduled}`} caption={`Completed / assigned · ${range}`} />
-        <Stat title="Submission follow-ups" value={overdue.length} caption="Past-due assignments in loaded history" />
-        <Stat title="Team completion" value={showPercent(percent(stats.completed, stats.scheduled))} caption="Excludes rest days" />
+        <Stat title="Scheduled distance" value={distance(stats.planned, unit)} caption={range} />
         <Stat title="Total team mileage" value={distance(stats.actual, unit)} caption={range} />
+        <Stat title="Team completion" value={showPercent(percent(stats.completed, stats.scheduled))} caption="Excludes rest days" />
         <Stat title="Average athlete mileage" value={distance(stats.averageKm, unit)} caption="Per athlete with assigned training in this period" />
       </div>
+      <details>
+        <summary className="text-sm font-semibold text-emerald-800">Roster &amp; follow-ups · {activeCount} active · {overdue.length} overdue</summary>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <Stat title="Teams managed" value={teams.length} caption="In this view" />
+          <Stat title="Athletes coached" value={people.length} caption="Unique current roster members" />
+          <Stat title="Active athletes" value={activeCount} caption={`With training assigned · ${range}`} />
+          <Stat title="Workouts completed" value={`${stats.completed} / ${stats.scheduled}`} caption={`Completed / assigned · ${range}`} />
+          <Stat title="Submission follow-ups" value={overdue.length} caption="Past-due assignments in loaded history" />
+        </div>
+      </details>
     </section>
+    {calendar}
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <Attention entries={entries} dates={dates} unit={unit} />
       <TeamToday sessions={entries} teams={teams} unit={unit} today={dates.today} teamId={selected} />
@@ -211,7 +221,6 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
       <Trends entries={entries} monday={dates.monday} unit={unit} coach />
       <Distribution key={weeks} people={people} teams={teams} period={period} unit={unit} />
     </div>
-    {calendar}
     <Panel title="Weekly mileage targets" subtitle="Coach-set targets for the current week"
       aside={<Link className={linkClass} to={`/planner${selected ? `?team=${selected}` : ""}`}>Open planner</Link>}>
       {!(data.targets || []).some((target) => target.week.slice(0, 10) === dates.monday) &&

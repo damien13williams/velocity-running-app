@@ -12,15 +12,15 @@ export default function PlannerCalendar({ days, cursor, monthly, today, workouts
   const byId = new Map(workouts.map((workout) => [workout._id, workout]));
 
   return <section aria-label={monthly ? "Monthly planner calendar" : "Weekly planner calendar"}>
-    <div aria-hidden className="mb-2 hidden grid-cols-7 gap-2 text-center text-xs font-bold uppercase tracking-wide text-slate-600 lg:grid">
+    <div aria-hidden className="mb-2 hidden grid-cols-7 gap-2 text-center text-xs font-bold uppercase tracking-wide text-slate-600 xl:grid">
       {weekdays.map((day) => <span key={day}>{day}</span>)}
     </div>
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
+    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-7">
       {days.map((day) => {
         const items = byDay.get(day) || [];
         const stats = summaries(items.flatMap((workout) => workout.visibleAssignments));
         const dim = monthly && !day.startsWith(cursor.slice(0, 7));
-        return <div key={day} className={`min-w-0 scroll-mt-4 rounded-xl border p-2 ${monthly ? "min-h-32" : "min-h-48"}
+        return <div key={day} className={`min-w-0 scroll-mt-4 rounded-xl border p-2 ${monthly ? "xl:min-h-32" : "xl:min-h-48"}
           ${over === day || today === day ? "border-emerald-500 bg-emerald-50" : dim ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white"}`}
           onDragOver={(event) => {
             if (!dragged || disabled) return;
@@ -36,9 +36,9 @@ export default function PlannerCalendar({ days, cursor, monthly, today, workouts
           }}>
           <div className="mb-2 flex items-center justify-between gap-1">
             <time aria-current={today === day ? "date" : undefined} dateTime={day} className="text-sm font-bold">
-              <span className="mr-1 text-xs lg:hidden">{weekdays[(new Date(day).getUTCDay() + 6) % 7]}</span>{Number(day.slice(-2))}
+              <span className="mr-1 text-xs xl:hidden">{weekdays[(new Date(day).getUTCDay() + 6) % 7]}</span>{Number(day.slice(-2))}
             </time>
-            <button className={`${buttonClass} h-7 w-7 px-0 py-0`} type="button" disabled={disabled}
+            <button className={`${buttonClass} size-10 shrink-0 !p-0`} type="button" disabled={disabled}
               onClick={() => create(day)} aria-label={`Create workout for ${formatDate(day)}`}>+</button>
           </div>
           {stats.scheduled > 0 && <p className="mb-2 text-xs text-slate-600">{distance(stats.planned, "mi")} planned</p>}
@@ -54,7 +54,7 @@ export default function PlannerCalendar({ days, cursor, monthly, today, workouts
                 setDragged(workout._id);
               }}
               onDragEnd={() => { setDragged(""); setOver(""); }}
-              onClick={() => open(workout)} className="block w-full min-w-0 rounded-lg border border-slate-200 bg-white p-2 text-left hover:border-emerald-600">
+              onClick={() => open(workout)} className="block w-full min-w-0 rounded-lg border border-l-4 border-slate-200 border-l-emerald-600 bg-white p-2 text-left hover:border-emerald-600">
               <span className="block break-words text-xs font-bold">{workout.title}</span>
               <span className="mt-1 block"><WorkoutType type={workout.type} /></span>
               <span className="mt-1 block break-words text-xs text-slate-600">
@@ -81,7 +81,7 @@ export function PlannerHeader({ monthly, cursor, days, today, change, go, create
   return <div className="flex flex-wrap items-center justify-between gap-3">
     <h2 className="text-lg font-bold">{title}</h2>
     <div className="flex flex-wrap gap-2">
-      {["week", "month"].map((view) => <button key={view} type="button" className={buttonClass}
+      {["week", "month"].map((view) => <button key={view} type="button" className={`${buttonClass} aria-pressed:bg-slate-950 aria-pressed:text-white`}
         aria-pressed={monthly === (view === "month")} onClick={() => change(view)}>{label(view)}</button>)}
       <button type="button" className={buttonClass} onClick={() => go(-1)}>Previous</button>
       <button type="button" className={buttonClass} onClick={() => go(0)}>Today</button>

@@ -46,7 +46,7 @@ export function Skeleton() {
 
 export function Stat({ title, value, caption }) {
   return <div className={panelClass}><p className="text-sm font-semibold text-slate-600">{title}</p>
-    <p className="mt-2 text-2xl font-bold tracking-tight text-slate-950 tabular-nums">{value}</p>
+    <p className="mt-2 text-3xl font-bold tracking-tight text-slate-950 tabular-nums">{value}</p>
     {caption && <p className="mt-1 text-xs leading-relaxed text-slate-600">{caption}</p>}</div>;
 }
 
@@ -54,7 +54,7 @@ export function Header({ user, dates, children }) {
   return <header className="flex flex-wrap items-end justify-between gap-4">
     <div><p className="text-sm font-semibold text-emerald-800">{formatDate(dates.today)} · Week of {formatDate(dates.monday)}</p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">
-        {user.role === "coach" ? `Coach overview · ${user.firstName}` : `Welcome back, ${user.firstName}`}
+        {user.role === "coach" ? "Overview" : "Today"}
       </h1></div>
     <div className="flex flex-wrap items-end gap-2">{children}</div>
   </header>;
@@ -84,10 +84,10 @@ export function Calendar({ entries, monday, setMonday, today, unit, coach = fals
             <p className="text-xs font-bold text-slate-700"><time dateTime={day} aria-current={today === day ? "date" : undefined}>
               {new Date(day).toLocaleDateString([], { weekday: "short", day: "numeric", timeZone: "UTC" })}
             </time></p>
-            {createLink && <Link className={linkClass} to={createLink(day)} aria-label={`Create workout for ${formatDate(day)}`}>+</Link>}
+            {createLink && <Link className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-lg font-bold text-emerald-800" to={createLink(day)} aria-label={`Create workout for ${formatDate(day)}`}>+</Link>}
           </div>
           {sessions.length === 0 && <p className="text-xs text-slate-500">{status || "No workouts"}</p>}
-          {sessions.map(({ workout, entries }) => <Link key={coach ? workout._id : entries[0]._id} className="mb-2 block break-words rounded-md border border-slate-200 bg-white p-2 text-xs hover:border-emerald-600"
+          {sessions.map(({ workout, entries }) => <Link key={coach ? workout._id : entries[0]._id} className="mb-2 block break-words rounded-md border border-slate-200 bg-white p-2 text-xs transition hover:border-emerald-600 hover:bg-emerald-50"
             to={coach ? workoutLink(workout, { review: "1" }) : trainingLink(entries[0])}>
             <span className="mb-1 block font-semibold">{workout.title}</span><WorkoutType type={workout.type} />
             {coach && <span className="mt-1 block text-slate-600">
@@ -104,7 +104,7 @@ export function Calendar({ entries, monday, setMonday, today, unit, coach = fals
   </Panel>;
 }
 
-export function Bars({ data, series, unit = "", description, ceiling = 0 }) {
+export function Bars({ data, series, unit = "", description, ceiling = 0, wrapLabels = false }) {
   const [selected, setSelected] = useState(null);
   const active = data.find((row) => row.id === selected);
   const maximum = Math.max(1, ceiling, ...data.flatMap((row) => series.map(({ key }) => row[key] ?? 0)));
@@ -118,7 +118,7 @@ export function Bars({ data, series, unit = "", description, ceiling = 0 }) {
     <p className="mb-2 min-h-9 text-xs leading-relaxed text-slate-700" aria-live="polite">
       {active ? describe(active) : description}
     </p>
-    <div className="grid gap-1 border-b border-slate-200" style={{ gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(0, 1fr))` }}>
+    <div className="grid gap-1 overflow-x-auto border-b border-slate-200" style={{ gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(${wrapLabels ? "6rem" : "28px"}, 1fr))` }}>
       {data.map((row) => <button key={row.id} type="button" title={describe(row)} aria-label={describe(row)}
         aria-pressed={selected === row.id} onClick={() => setSelected(row.id)} onFocus={() => setSelected(row.id)}
         onMouseEnter={() => setSelected(row.id)}
@@ -127,7 +127,7 @@ export function Bars({ data, series, unit = "", description, ceiling = 0 }) {
           {series.map(({ key, color }) => <span key={key} className={`w-full max-w-5 rounded-t-sm ${color}`}
             style={{ height: `${(row[key] || 0) / maximum * 100}%` }} />)}
         </span>
-        <span className="block truncate py-2 text-[10px] font-semibold text-slate-600 sm:text-xs">{row.label}</span>
+        <span className={`block py-2 text-[10px] font-semibold text-slate-600 sm:text-xs ${wrapLabels ? "break-words" : "truncate"}`}>{row.label}</span>
       </button>)}
     </div>
   </div>;

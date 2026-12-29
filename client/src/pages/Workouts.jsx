@@ -4,11 +4,12 @@ import { api, useResource } from "../api";
 import { Feedback } from "../components/Workspace";
 import { workoutTypes, personalizedWorkout, formatDate, miles, kmPerMile, label, durationParts, durationSeconds as toSeconds, formatElapsedTime } from "../training";
 
+import { primaryClass, panelClass } from "../components/dashboard/DashboardUI";
 import { PlanDetails } from "../components/planner/PlannerForms";
 
-const card = "rounded-2xl border border-slate-200 bg-white p-6 shadow-sm";
+const card = panelClass;
 const input = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900";
-const button = "rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
+const button = primaryClass;
 const action = "font-semibold text-emerald-700 hover:underline disabled:opacity-50";
 
 function Field({ title, children }) {
@@ -236,7 +237,7 @@ export function CoachWorkouts() {
   const teams = resource.data?.teams ?? [];
   const team = teams.find((item) => item._id === params.get("team")) || teams[0];
   return (
-    <div className="space-y-6 p-6 lg:p-10">
+    <div className="mx-auto max-w-screen-xl space-y-6 p-4 lg:p-8">
       <h1 className="text-3xl font-bold text-slate-900">Workouts</h1>
       <Feedback {...resource} />
       {resource.data && !team && <p>Create a team from <Link to="/teams" className={action}>Teams</Link> to assign workouts.</p>}
@@ -327,20 +328,21 @@ function SubmissionForm({ assignment, close, save, busy }) {
 export function AthleteWorkouts() {
   const [params, setParams] = useSearchParams();
   const assignmentId = params.get("assignment");
-  return <AthleteTraining key={`${assignmentId || ""}:${params.has("log")}`} assignmentId={assignmentId}
+  const team = params.get("team");
+  return <AthleteTraining team={team} key={`${assignmentId || ""}:${params.has("log")}`} assignmentId={assignmentId}
     log={params.has("log")} clearLink={() => setParams({})} />;
 }
 
-function AthleteTraining({ assignmentId, log, clearLink }) {
+function AthleteTraining({ team, assignmentId, log, clearLink }) {
   const resource = useResource("/workouts/my");
   const [editing, setEditing] = useState(log ? assignmentId : null);
   const { save, busy, feedback } = useSave(resource.reload);
 
-  const assignments = resource.data?.assignments.filter((entry) => !assignmentId || entry._id === assignmentId);
+  const assignments = resource.data?.assignments.filter((entry) => (!assignmentId || entry._id === assignmentId) && (!team || entry.workout.team?._id === team));
   return (
-    <div className="space-y-4 p-6 lg:p-10">
+    <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-8">
       <h1 className="text-3xl font-bold">My Training</h1>
-      {assignmentId && <button type="button" className={action} onClick={clearLink}>Show all assigned workouts</button>}
+      {(assignmentId || team) && <button type="button" className={action} onClick={clearLink}>Show all assigned workouts</button>}
       <Feedback {...resource} />
       <SaveFeedback feedback={feedback} busy={busy} />
       {assignments?.length === 0 && <p className="text-slate-500">{assignmentId ? "This assignment is unavailable." : "You have no assigned workouts yet."}</p>}

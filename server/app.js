@@ -23,6 +23,7 @@ app.use("/api/users", userRoutes);
 
 // Team routes
 app.use("/api/teams", teamRoutes);
+app.use("/api", require("./routes/profileRoutes"));
 
 app.use("/api/workouts", workoutRoutes);
 

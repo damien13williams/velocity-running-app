@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { coachEntries, compareWorkouts, dashboardDates, pace, distanceValue, moveDay, percent, summaries, within } from "../src/components/dashboard/metrics.js";
+import { mileageLabels, dashboardPath, trainingLink, coachEntries, compareWorkouts, dashboardDates, pace, distanceValue, moveDay, percent, summaries, within } from "../src/components/dashboard/metrics.js";
 
 function entry(athleteId, status, workout = {}, fields = {}) {
   return { athleteId, status, workout: { plannedDistanceKm: 5, ...workout }, ...fields };
@@ -90,4 +90,26 @@ test("double sessions on the same calendar day sort by wall-clock time, then the
   ];
   assert.deepEqual(runs.sort(compareWorkouts).map(run => run.title),
     ["Morning", "Timed", "Afternoon", "Tomorrow"]);
+});
+
+test("team selection scopes coach queries without sending forbidden athlete query parameters", () => {
+  const range = ["2026-12-28", "2027-01-03", "north"];
+  assert.equal(dashboardPath("athlete", ...range), "/dashboard/athlete?from=2026-12-28&through=2027-01-03");
+  assert.equal(dashboardPath("coach", ...range), "/dashboard/coach?from=2026-12-28&through=2027-01-03&team=north");
+});
+
+test("training links preserve active team and keep historical personal links unscoped", () => {
+  assert.equal(trainingLink({ _id: "run", activeTeam: "north" }, true), "/training?assignment=run&team=north&log=1");
+  assert.equal(trainingLink({ _id: "old" }), "/training?assignment=old");
+});
+
+test("mileage labels distinguish shared surnames, initials and full names without exposing IDs", () => {
+  const people = ["Robin", "Taylor", "Riley", "Taylor", "Avery"].map((firstName, i) => ({
+    _id: String(i), firstName, lastName: i === 4 ? "West" : "North",
+  }));
+  const labels = mileageLabels(people);
+  assert.deepEqual(people.map(person => labels.get(person._id)), [
+    "Robin North", "1 · Taylor North", "Riley North", "2 · Taylor North", "West",
+  ]);
+  assert.deepEqual([...mileageLabels(people.slice(0, 2)).values()], ["R. North", "T. North"]);
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, NavLink, Outlet, useOutletContext } from "react-router-dom";
+import { Link, useLocation, useMatch, Navigate, NavLink, Outlet, useOutletContext } from "react-router-dom";
 import { useResource } from "../api";
 
 export function Feedback({ loading, error, reload }) {
@@ -23,9 +23,15 @@ export function Session() {
     return () => window.removeEventListener("velocity:signout", signOut);
   }, []);
 
+  useEffect(() => {
+    const refresh = () => session.reload();
+    window.addEventListener("velocity:profile", refresh);
+    return () => window.removeEventListener("velocity:profile", refresh);
+  }, [session]);
+
   if (!active) return <Navigate to="/login" replace />;
-  if (!session.data) return <div className="p-6"><Feedback {...session} /></div>;
-  return <Outlet context={session.data.user} />;
+  if (!session.data && (!session.previousData || session.error)) return <div className="p-6"><Feedback {...session} /></div>;
+  return <Outlet context={(session.data || session.previousData).user} />;
 }
 
 export function RoleRoute({ roles }) {
@@ -48,42 +54,58 @@ export function SignOut() {
   );
 }
 
+const icons = {
+  Overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  Plan: "M3 5h18v16H3z M7 3v4m10-4v4M3 10h18M7 15h3",
+  Workouts: "M3 5h18v5H3z M3 14h18v5H3z",
+  Teams: "M2 20v-2a5 5 0 0 1 10 0v2 M7 4a3 3 0 1 0 .01 6A3 3 0 0 0 7 4 M15 4a3 3 0 0 1 0 6m1 3a5 5 0 0 1 5 5v2",
+  Profile: "M4 21a8 8 0 0 1 16 0M12 3a4 4 0 1 0 .01 8A4 4 0 0 0 12 3",
+};
+
 export function Workspace() {
   const user = useOutletContext();
-  const links = [
-    ["/dashboard", "Dashboard"],
-    ...(user.role === "coach" ? [["/planner", "Training Planner"]] : []),
-    user.role === "coach" ? ["/workouts", "Workouts"] : ["/training", "My Training"],
-    ["/teams", "Teams"],
+  const location = useLocation();
+  const coach = user.role === "coach";
+  const admin = user.role === "admin";
+  const roster = useResource(admin ? null : "/teams/my-teams");
+  useEffect(() => {
+    const refresh = () => roster.reload();
+    window.addEventListener("velocity:teams", refresh);
+    return () => window.removeEventListener("velocity:teams", refresh);
+  }, [roster]);
+  const teams = roster.data?.teams || [];
+  const requested = useMatch("/teams/:teamId/athletes/:athleteId")?.params.teamId ||
+    new URLSearchParams(location.search).get("team");
+  const active = teams.find(t => t._id === requested);
+  const query = active ? `?team=${active._id}` : "";
+  const links = admin ? [["/admin/users", "Teams", "Users"]] : [
+    ["/dashboard", "Overview", coach ? "Overview" : "Today"],
+    [coach ? "/planner" : "/training", "Plan", coach ? "Training planner" : "Plan"],
+    ...(coach ? [["/workouts", "Workouts", "Workouts"]] : []),
+    ["/teams", "Teams", "Teams"],
+    ["/profile", "Profile", "Profile"],
   ];
-
-  return (
-    <div className="min-h-screen bg-slate-100 lg:flex">
-      <aside className="flex w-full flex-col bg-slate-950 p-6 text-white lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:overflow-y-auto">
-        <div className="mb-8 flex items-center gap-3 lg:mb-12">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500 text-xl font-bold text-slate-950">V</div>
-          <div>
-            <p className="text-xl font-bold">Velocity</p>
-            <p className="text-xs text-slate-400">Team Management</p>
-          </div>
-        </div>
-        <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-2 lg:block lg:space-y-2">
-          {links.map(([path, label]) => (
-            <NavLink key={path} to={path} className={({ isActive }) =>
-              `block rounded-lg px-4 py-3 ${isActive ? "bg-emerald-500/15 font-medium text-emerald-400" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}>
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="mt-auto border-t border-slate-800 pt-6">
-          <p className="font-semibold">{user.firstName} {user.lastName}</p>
-          <p className="mb-4 text-sm capitalize text-slate-400">{user.role}</p>
-          <SignOut />
-        </div>
-      </aside>
-      <main className="min-w-0 flex-1 lg:ml-64">
-        <Outlet context={user} />
-      </main>
-    </div>
-  );
+  return <div className="min-h-dvh bg-slate-100">
+    <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-4">Skip to content</a>
+    <aside className="rail flex items-center justify-between px-4 py-2 lg:fixed lg:inset-y-0 lg:w-60 lg:flex-col lg:items-stretch lg:overflow-auto lg:px-5 lg:py-7">
+      <img src="/velocity-logo-dark.svg" alt="Velocity Training" className="w-32 lg:mb-10 lg:w-44" />
+      <p className="mb-3 hidden text-xs font-semibold uppercase tracking-widest text-slate-300 lg:block">{user.role} workspace</p>
+      {active && <Link to={"/teams"+query} className="mb-5 hidden rounded-xl bg-white/10 p-3 text-sm font-bold text-white lg:block">{active.name}</Link>}
+      <nav aria-label="Workspace" className="rail fixed inset-x-0 bottom-0 z-30 flex p-1 pb-[max(.25rem,env(safe-area-inset-bottom))] lg:static lg:block lg:space-y-2 lg:p-0">
+        {links.map(([path,icon,title]) => <NavLink key={path} to={path + query}
+          className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold lg:flex-row lg:gap-3 lg:px-3 lg:py-3 lg:text-sm">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={icons[icon]} /></svg>
+          <span className="hidden lg:inline">{title}</span><span className="lg:hidden">{icon === "Overview" || admin ? title : icon}</span>
+        </NavLink>)}
+      </nav>
+      <div className="lg:mt-auto lg:border-t lg:border-white/15 lg:pt-5">
+        <p className="hidden break-words font-semibold text-white lg:block">{user.firstName} {user.lastName}</p>
+        <p className="mb-4 hidden text-xs capitalize lg:block">{user.role}</p>
+        <SignOut />
+      </div>
+    </aside>
+    <main id="content" className="team-surface min-w-0 pb-24 lg:ml-60 lg:pb-8">
+      <Outlet context={user} />
+    </main>
+  </div>;
 }

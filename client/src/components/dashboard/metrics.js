@@ -68,12 +68,12 @@ export function dashboardDates(now = new Date()) {
 }
 
 export const dashboardPath = (role, from, through, team) =>
-  `/dashboard/${role}?${new URLSearchParams({ from, through, ...(team && { team }) })}`;
+  `/dashboard/${role}?${new URLSearchParams({ from, through, ...(role === "coach" && team && { team }) })}`;
 
 export const workoutLink = (workout, options = {}) =>
   `/workouts?${new URLSearchParams({ team: workout.team, workout: workout._id, ...options })}`;
 export const trainingLink = (entry, edit = false) =>
-  `/training?${new URLSearchParams({ assignment: entry._id, ...(edit && { log: "1" }) })}`;
+  `/training?${new URLSearchParams({ assignment: entry._id, ...(entry.activeTeam && { team: entry.activeTeam }), ...(edit && { log: "1" }) })}`;
 
 export function coachEntries(data) {
   const workouts = new Map(data.workouts.map((workout) => [workout._id, workout]));
@@ -111,4 +111,25 @@ function sessionOrder(workout) {
   }
   const session = sessionLabel(workout);
   return session === "AM" ? 0 : session === "PM" ? 720 : 1440;
+}
+
+// Resolve collisions before sorting or paging so labels stay stable across pages.
+export function mileageLabels(people) {
+  const labels = new Map();
+  const surnames = Map.groupBy(people, person => person.lastName.trim().toLowerCase());
+  for (const group of surnames.values()) {
+    const byInitial = Map.groupBy(group, person => Array.from(person.firstName.trim())[0]?.toUpperCase());
+    const byName = Map.groupBy(group, person => fullName(person).toLowerCase());
+    for (const [initial, matches] of byInitial) {
+      for (const person of matches) {
+        const namesakes = byName.get(fullName(person).toLowerCase());
+        let label = person.lastName;
+        if (group.length > 1) label = initial + ". " + person.lastName;
+        if (matches.length > 1) label = fullName(person);
+        if (namesakes.length > 1) label = (namesakes.indexOf(person) + 1) + " · " + label;
+        labels.set(person._id, label);
+      }
+    }
+  }
+  return labels;
 }

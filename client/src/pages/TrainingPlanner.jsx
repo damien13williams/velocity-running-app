@@ -25,6 +25,7 @@ export default function TrainingPlanner() {
   const today = dayKey(new Date());
   const requestedDay = params.get("date");
   const [cursor, setCursor] = useState(() => requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && Number.isFinite(Date.parse(requestedDay)) ? requestedDay : today);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [monthly, setMonthly] = useState(false);
   const [group, setGroup] = useState("");
   const [athlete, setAthlete] = useState("");
@@ -119,8 +120,13 @@ export default function TrainingPlanner() {
     {!!roster.data && !team && <Empty>Create a team from <Link className="font-semibold underline" to="/teams">Teams</Link> to schedule workouts.</Empty>}
     {!dialog && feedback}
     {team && <>
-      <Panel title="Planning view">
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
+      <section aria-label="Schedule filters" className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+        <button type="button" className="flex w-full items-center justify-between gap-2 text-sm font-semibold sm:hidden"
+          aria-controls="schedule-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+          <span className="truncate">{team.name}</span>
+          <span className="shrink-0 text-emerald-800">{filtersOpen ? "Hide filters" : "Team & filters"} {filtersOpen ? "−" : "+"}</span>
+        </button>
+        <div id="schedule-filters" className={`${filtersOpen ? "grid" : "hidden"} gap-2 sm:grid sm:grid-cols-3 2xl:grid-cols-6`}>
           <Field title="Team"><select className={control} value={team._id} onChange={(event) => {
             setParams({ team: event.target.value }); setGroup(""); setAthlete("");
           }}>{teams.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select></Field>
@@ -141,7 +147,7 @@ export default function TrainingPlanner() {
           <Field title="Go to date"><input className={control} type="date" value={cursor}
             onChange={(event) => { if (event.target.value) setCursor(event.target.value); }} /></Field>
         </div>
-      </Panel>
+      </section>
       <PlannerHeader monthly={monthly} cursor={cursor} days={days} today={today} change={(view) => setMonthly(view === "month")}
         go={(amount) => setCursor(!amount ? today : monthly ? moveMonth(cursor, amount) : moveDay(cursor, amount * 7))}
         create={create} busy={busy} />

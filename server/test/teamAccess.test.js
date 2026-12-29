@@ -1,66 +1,10 @@
-const { before, after, test } = require("node:test");
+const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { randomBytes } = require("node:crypto");
-const { once } = require("node:events");
-const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 const mongoose = require("mongoose");
-const jwt = require("jsonwebtoken");
-const app = require("../app");
-const User = require("../models/User");
+const { request, fixture } = require("../test-support/replica.cjs");
 const Team = require("../models/Team");
 const Workout = require("../models/Workout");
 const Assignment = require("../models/WorkoutAssignment");
-
-let replica, server;
-const originalSecret = process.env.JWT_SECRET;
-
-before(async () => {
-  process.env.JWT_SECRET = randomBytes(32).toString("hex");
-  replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-  await mongoose.connect(replica.getUri("team_access"));
-  await Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).init()));
-  server = app.listen(0, "127.0.0.1");
-  await once(server, "listening");
-});
-
-after(async () => {
-  if (originalSecret === undefined) delete process.env.JWT_SECRET;
-  else process.env.JWT_SECRET = originalSecret;
-  if (server) await new Promise((resolve) => server.close(resolve));
-  try {
-    await mongoose.disconnect();
-  } finally {
-    await replica?.stop();
-  }
-});
-
-async function request(user, method, path, expected, body) {
-  const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET);
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
-    method,
-    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
-  });
-  const data = await response.json();
-  assert.equal(response.status, expected, `${method} ${path}: ${response.status} ${data.message || ""}`);
-  return data;
-}
-
-async function fixture(prefix) {
-  const [coach, otherCoach, athlete, peer] = await User.create(
-    ["coach", "coach", "athlete", "athlete"].map((role, index) => ({
-      firstName: prefix, lastName: String(index), role,
-      email: `${prefix}${index}@example.invalid`, password: "unused",
-    }))
-  );
-  const team = await Team.create({
-    name: prefix, coach: coach.id, athletes: [athlete.id, peer.id], joinCode: prefix,
-    trainingGroups: [{ name: "Peers only", athletes: [peer.id] }],
-  });
-  const plan = { teamId: team.id, title: "Intervals", scheduledDate: "2026-12-01", wholeTeam: true };
-  return { coach, otherCoach, athlete, peer, team, plan };
-}
 
 const range = "?from=2026-11-30&through=2026-12-13";
 const log = { status: "completed", actualDistanceKm: 10, durationSeconds: 3000, rpe: 6, notes: "Steady" };
