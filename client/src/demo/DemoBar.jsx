@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { currentUserId, demoUsers, resetDemo, selectUser } from "./adapter.js";
 
 function restart() {
@@ -6,7 +7,16 @@ function restart() {
 }
 
 export default function DemoBar() {
-  const people = demoUsers();
+  const [people, setPeople] = useState(demoUsers);
+  useEffect(() => {
+    const reload = () => setPeople(demoUsers());
+    window.addEventListener("velocity:demo-roster", reload);
+    window.addEventListener("velocity:profile", reload);
+    return () => {
+      window.removeEventListener("velocity:demo-roster", reload);
+      window.removeEventListener("velocity:profile", reload);
+    };
+  }, []);
   return <section aria-label="Synthetic demo controls"
     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 lg:flex lg:gap-x-5 bg-[#c6f45a] px-4 py-3 text-[#142132] sm:px-8">
     <div className="col-span-2 grow">

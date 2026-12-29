@@ -13,8 +13,9 @@ function address(value) {
   return /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email) ? email : null;
 }
 
-function audit(event, actor, resource, session) {
-  return new SecurityEvent({ event, actor, resource }).save({ session });
+function audit(event, actor, resource, session, context = {}) {
+  const { subject, previousHead, previousRole, nextRole } = context;
+  return new SecurityEvent({ event, actor, resource, subject, previousHead, previousRole, nextRole }).save({ session });
 }
 
 const invalid = res => res.status(400).json({ message: "Check your request and try again." });

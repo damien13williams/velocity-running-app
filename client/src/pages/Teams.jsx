@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { api, useResource } from "../api";
+import ManageRoster from "../components/ManageRoster";
 import TrainingGroups from "../components/TrainingGroups";
 import { Feedback } from "../components/Workspace";
 
@@ -14,6 +15,7 @@ function Teams() {
   const [params, setParams] = useSearchParams();
   const selectedId = params.get("team");
   const setSelectedId = (id) => setParams(id ? { team: id } : {});
+  const managing = params.has("roster");
   const details = useResource(selectedId ? `/teams/${selectedId}` : null);
   const selectedTeam = details.data?.team;
   const teams = teamList.data?.teams ?? [];
@@ -57,6 +59,17 @@ function Teams() {
     setError("");
     setSelectedId(teamId);
   };
+
+  const managedTeam = selectedTeam || (details.loading && details.previousData?.team?._id === selectedId ? details.previousData.team : null);
+  if (managing && managedTeam?.canManageRoster) {
+    return <ManageRoster key={selectedId} team={managedTeam} owner={owner} refresh={() => {
+      teamList.reload();
+      details.reload();
+    }} close={() => {
+      setSelectedId(selectedId);
+      window.dispatchEvent(new Event("velocity:teams"));
+    }} />;
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 p-6 lg:p-10">
@@ -126,6 +139,8 @@ function Teams() {
         {/* TEAM DETAILS */}
         {selectedId ? (selectedTeam &&
           <div className="space-y-6">
+            {selectedTeam.canManageRoster && <button className="mr-4 rounded-lg bg-slate-950 px-5 py-3 font-semibold text-white"
+              onClick={() => setParams({ team: selectedId, roster: "1" })}>Manage roster</button>}
             {isCoach && <Link to={`/workouts?team=${selectedTeam._id}`} className="font-semibold text-emerald-700 hover:underline">View team workouts</Link>}
             {isCoach && !assistant && selectedTeam.workspaceRole !== "assistant" && <TrainingGroups key={selectedTeam._id} team={selectedTeam} reload={details.reload} />}
             {!isCoach && selectedTeam.trainingGroups?.length > 0 &&
@@ -186,7 +201,7 @@ function Teams() {
                             </p>
 
                             <p className="text-sm text-slate-500">
-                              {athlete.email}
+                              {selectedTeam.canManageRoster && athlete.email}
                             </p>
                           </div>
                         </div>

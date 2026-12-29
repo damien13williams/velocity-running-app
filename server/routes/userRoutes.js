@@ -1,5 +1,6 @@
 const router = require("express").Router();
 const users = require("../controllers/userController");
+const roster = require("../controllers/rosterController");
 const spaces = require("../controllers/workspaceController");
 const protect = require("../middleware/authMiddleware");
 const { authenticate } = protect;
@@ -21,11 +22,11 @@ router.get("/workspaces", authenticate, spaces.listWorkspaces);
 router.post("/workspaces", authenticate, roles("coach"), fields("name"), spaces.createWorkspace);
 router.get("/invitations", protect, spaces.ownerOnly, spaces.listInvitations);
 router.post("/invitations", protect, spaces.ownerOnly, throttle("invite", 20),
-  fields("teamId", "email", "role"), requireMail, spaces.invite);
+  fields("teamId", "email", "role"), requireMail, roster.invite);
 router.post("/invitations/accept", authenticate, roles("athlete", "coach"), throttle("accept", 20),
-  fields("token"), spaces.accept);
-router.post("/invitations/:id/revoke", protect, spaces.ownerOnly, throttle("uninvite", 20), spaces.revokeInvitation);
-router.post("/memberships/:id/revoke", protect, spaces.ownerOnly, throttle("revoke", 20), spaces.revokeMembership);
+  fields("token"), roster.accept);
+router.post("/invitations/:id/revoke", protect, spaces.ownerOnly, throttle("uninvite", 20), roster.revokeInvitation);
+router.post("/memberships/:id/revoke", protect, spaces.ownerOnly, throttle("revoke", 20), fields("revision"), roster.revokeMembership);
 
 router.get("/", protect, roles("admin"), users.getUsers);
 router.get("/:id", protect, roles("admin"), users.getUserById);

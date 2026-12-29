@@ -1,7 +1,8 @@
+import { prepareRoster, canManage, roster } from "./roster.js";
 import { newId, seed } from "./data.js";
 import { moveDay } from "../components/dashboard/metrics.js";
 
-const key = "vt-demo-data-v1";
+const key = "vt-demo-data-v2";
 const token = "vt-demo-token";
 const now = () => new Date().toISOString();
 function fail(message = "Unavailable in this demo.", status = 403, extra = {}) {
@@ -19,7 +20,7 @@ function persist(db) {
 function read() {
   const saved = sessionStorage.getItem(key);
   if (saved) return JSON.parse(saved);
-  const db = seed();
+  const db = prepareRoster(seed(), newId);
   persist(db);
   return db;
 }
@@ -32,7 +33,7 @@ function activate(user) {
 
 function active(db) {
   const id = sessionStorage.getItem(token);
-  return db.programs.flatMap(p => p.users).find(u => u._id === id) ?? activate(db.programs[0].users[0]);
+  return db.programs.flatMap(p => p.users).find(u => !u.inactive && u._id === id) ?? activate(db.programs[0].users[0]);
 }
 
 export function currentUserId() {
@@ -42,7 +43,7 @@ export function currentUserId() {
 export function demoUsers() {
   const db = read();
   active(db);
-  return db.programs.flatMap(p => p.users);
+  return db.programs.flatMap(p => p.users).filter(u => !u.inactive);
 }
 
 export function selectUser(id) {
@@ -52,7 +53,7 @@ export function selectUser(id) {
 }
 
 export function resetDemo() {
-  const db = seed();
+  const db = prepareRoster(seed(), newId);
   persist(db);
   return activate(db.programs[0].users[0]);
 }
@@ -156,11 +157,11 @@ function dispatch(db, path, method, body) {
   const role = user.workspaceRole;
   const coach = user.role === "coach";
   const owner = role === "owner";
-  const teams = p.teams.filter(t => owner || (coach ? t === p.teams[0] : t.athletes.some(a => a._id === user._id)));
+  const teams = p.teams.filter(t => owner || (coach ? t._id === user.staffTeam : t.athletes.some(a => a._id === user._id)));
   const teamViews = teams.map(t => {
-    const base = { ...pick(t, ["_id", "name", "description", "workspace"]), workspaceRole: role, coach: person(t.coach) };
+    const base = { canManageRoster: canManage(user, t), ...pick(t, ["_id", "name", "description", "workspace"]), workspaceRole: role, coach: person(t.coach) };
     if (coach) return { ...base, trainingGroups: t.trainingGroups, updatedAt: t.updatedAt,
-      athletes: t.athletes.map(a => owner ? { ...person(a), email: a.email } : person(a)) };
+      athletes: t.athletes.map(a => canManage(user, t) ? { ...person(a), email: a.email } : person(a)) };
     const groups = t.trainingGroups.filter(g => g.athletes.includes(user._id)).map(g => pick(g, ["_id", "name"]));
     return { ...base, memberCount: t.athletes.length, trainingGroups: groups, group: groups[0]?.name };
   });
@@ -187,11 +188,26 @@ function dispatch(db, path, method, body) {
     if (!coach && ["goals", "races"].includes(item) && (post || patch)) return writeRecord(p, user, item, sub, body, id);
     fail();
   }
+  if (area === "teams" && sub === "roster") return roster(p, byId(teams, item), user, method, body, fail);
   if (!get && role === "assistant") fail("Assistant access is read only.");
   if (area === "teams" && item === "my-teams" && get) return { teams: teamViews, count: teams.length };
   const workouts = p.workouts.filter(w => teams.some(t => t._id === w.team));
   const byWorkout = new Map(workouts.map(w => [w._id, w]));
   const entries = p.assignments.filter(a => byWorkout.has(a.workout) && (coach || a.athlete === user._id));
+  // Keep only the athlete's submitted history after a removal. Exclude team plans and future assignments.
+  const history = [];
+  if (!coach && get && (area === "dashboard" || pathname === "/workouts/my")) {
+    const plans = new Map(p.workouts.map(w => [w._id, w]));
+    for (const entry of p.assignments) {
+      if (entry.athlete !== user._id || entry.status === "assigned" || byWorkout.has(entry.workout)) continue;
+      const workout = plans.get(entry.workout);
+      if (!workout) continue;
+      history.push({ ...pick(entry, ["_id", "status", "notes", "durationSeconds", "rpe", "actualDistanceKm", "completedAt", "submittedAt"]),
+        workout: { _id: workout._id, title: "Past workout", archived: true, scheduledDate: workout.scheduledDate,
+          type: workout.type === "rest" ? "rest" : "other",
+          plannedDistanceKm: entry.plannedDistanceKmOverride ?? workout.plannedDistanceKm } });
+    }
+  }
   const withAthlete = a => ({ ...a, athlete: person(byId(p.users, a.athlete)) });
   const withWorkout = a => ({ ...a, workout: byWorkout.get(a.workout) });
   if (area === "dashboard" && get && item === user.role) {
@@ -203,7 +219,8 @@ function dispatch(db, path, method, body) {
     const targets = p.targets.filter(t => teams.some(s => s._id === t.team) && (!team || team === t.team)
       && (coach || t.athlete === user._id) && within(t.week) && t.distanceKm != null);
     return { teams: teamViews, targets, ...(coach && { workouts: sessions }),
-      assignments: entries.filter(a => selected.has(a.workout)).map(coach ? withAthlete : withWorkout) };
+      assignments: entries.filter(a => selected.has(a.workout)).map(coach ? withAthlete : withWorkout)
+        .concat(team ? [] : history.filter(a => within(a.workout.scheduledDate))) };
   }
   if (area === "teams" && item && !sub && get) {
     const team = byId(teamViews, item);
@@ -211,12 +228,12 @@ function dispatch(db, path, method, body) {
   }
   if (!coach && pathname === "/workouts/my" && get) {
     return { assignments: entries.map(withWorkout).map(a => ({ ...a, workout: { ...a.workout,
-      team: pick(byId(teams, a.workout.team), ["_id", "name"]) } })).sort((a,b) => a.workout.scheduledDate.localeCompare(b.workout.scheduledDate)) };
+      team: pick(byId(teams, a.workout.team), ["_id", "name"]) } })).concat(history).sort((a,b) => a.workout.scheduledDate.localeCompare(b.workout.scheduledDate)) };
   }
   if (area === "workouts" && item === "assignments" && patch) {
     const assignment = byId(entries, sub);
     if (byWorkout.get(assignment.workout).archived) fail("Archived workout.", 409);
-    if (owner && target === "overrides") {
+    if (coach && target === "overrides") {
       if (assignment.status !== "assigned") fail("Submitted plan is locked.", 409);
       Object.assign(assignment, pick(body, overrides));
     } else if (!coach && !target) {
@@ -232,7 +249,7 @@ function dispatch(db, path, method, body) {
     const athlete = byId(team.athletes, target);
     if (!section && get) return { ...records(p, athlete, false), team: pick(team, ["_id", "name", "workspaceRole"]),
       assignments: entries.filter(a => a.athlete === target && byWorkout.get(a.workout).team === item).map(withWorkout) };
-    if (!owner || section !== "notes") fail();
+    if (role === "assistant" || section !== "notes") fail();
     const notes = p.notes.filter(n => n.team === item && n.athlete === target && n.author === user._id);
     if (get) return { notes };
     if (!(post || patch) || !body.text?.trim()) fail("Enter note text.", 400);
@@ -247,8 +264,8 @@ function dispatch(db, path, method, body) {
     return { workouts: workouts.filter(w => w.team === sub).map(w => ({ ...w,
       assignments: entries.filter(a => a.workout === w._id).map(withAthlete) })).reverse() };
   }
-  if (!owner) fail();
-  if (pathname === "/teams" && post) {
+  if (!owner && role !== "coach") fail();
+  if (owner && pathname === "/teams" && post) {
     const team = { _id: id(), workspace: p._id, name: body.name, description: body.description, coach: user,
       workspaceRole: role, athletes: [], trainingGroups: [], updatedAt: now() };
     p.teams.push(team);
@@ -274,16 +291,17 @@ function dispatch(db, path, method, body) {
     return pick(team, ["trainingGroups", "updatedAt"]);
   }
   if (area === "workout-templates") {
-    if (get) return { templates: p.templates };
+    const templates = owner ? p.templates : (user.templates ??= []);
+    if (get) return { templates };
     if (method === "DELETE") {
-      byId(p.templates, item);
-      p.templates = p.templates.filter(t => t._id !== item);
+      byId(templates, item);
+      templates.splice(templates.findIndex(t => t._id === item), 1);
       return { message: "Template removed." };
     }
     if (post || patch) {
-      const template = patch ? byId(p.templates, item) : { _id: id(), tags: [] };
+      const template = patch ? byId(templates, item) : { _id: id(), tags: [] };
       Object.assign(template, pick(body, [...plan, "tags"]));
-      if (post) p.templates.push(template);
+      if (post) templates.push(template);
       return { template };
     }
   }
@@ -298,7 +316,11 @@ function dispatch(db, path, method, body) {
     target.distanceKm = body.distanceKm;
     return { target };
   }
-  if (pathname === "/planner/duplicate-week" && post) return copyWeek(p, body, id);
+  if (pathname === "/planner/duplicate-week" && post) {
+    byId(teams, body.sourceTeamId);
+    byId(teams, body.teamId);
+    return copyWeek(p, body, id);
+  }
   if (pathname === "/workouts" && post) {
     const team = byId(teams, body.teamId);
     const workout = { _id: id(), team: team._id, archived: false, type: "other", ...pick(body, schedule) };
@@ -323,6 +345,11 @@ function dispatch(db, path, method, body) {
 export async function demoApi(path, { method = "GET", body = {} } = {}) {
   const db = read();
   const response = dispatch(db, path, method, body);
-  if (method !== "GET") persist(db);
+  if (method !== "GET") {
+    persist(db);
+    if (path.endsWith("/roster") && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("velocity:demo-roster"));
+    }
+  }
   return response;
 }

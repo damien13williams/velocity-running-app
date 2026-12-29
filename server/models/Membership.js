@@ -7,6 +7,7 @@ const schema = new mongoose.Schema({
     required() { return this.role !== "owner"; },
     validate(value) { return this.role !== "owner" || !value; } },
   active: { type: Boolean, default: true, required: true },
+  revision: { type: Number, default: 0 },
   accessRevision: { type: Number, select: false },
 }, { timestamps: true });
 schema.index({ workspace: 1, user: 1, team: 1 }, { unique: true });

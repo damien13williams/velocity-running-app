@@ -7,7 +7,7 @@ const card = "[overflow-wrap:anywhere] space-y-4 rounded-2xl border border-slate
 const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-3 text-base font-normal";
 const button = "rounded-lg bg-slate-950 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800";
 
-function Action({ endpoint, submit, success, refresh, children, confirm, disabled }) {
+function Action({ endpoint, submit, success, refresh, children, confirm, disabled, revision }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -16,6 +16,7 @@ function Action({ endpoint, submit, success, refresh, children, confirm, disable
     if (confirm && !window.confirm(confirm)) return;
     const form = event.currentTarget;
     const body = Object.fromEntries(new FormData(form));
+    if (revision !== undefined) body.revision = revision;
     setBusy(true);
     setError("");
     setMessage("");
@@ -71,13 +72,16 @@ function Access() {
         {!items.length && <p className="text-sm text-slate-600">None yet.</p>}
         {items.map(item => {
           const email = item.email || item.user?.email;
-          const team = teams.find(t => t._id === item.team)?.name;
+          const record = teams.find(t => t._id === item.team);
+          const team = record?.name;
+          const head = !invitation && item.user?._id && item.user._id === (record?.coach?._id || record?.coach);
           const title = invitation ? "invitation" : "membership";
           return <div key={item._id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-3 text-sm">
             <div><p className="font-semibold">{email}</p><p>{team} · {item.role}</p>
               {invitation && <p>Expires {new Date(item.expiresAt).toLocaleString()}</p>}
             </div>
-            {item.role !== "owner" && <Action endpoint={kind + "/" + item._id + "/revoke"} submit={"Revoke " + title}
+            {head && <Link className="font-semibold text-emerald-800 underline" to={`/teams?team=${record._id}&roster=1`}>Manage head coach</Link>}
+            {!head && record && item.role !== "owner" && <Action revision={invitation ? undefined : item.revision} endpoint={kind + "/" + item._id + "/revoke"} submit={"Revoke " + title}
               confirm={`Revoke ${email}’s ${title} for ${team}?`} refresh={() => {
                 setNotice(invitation ? "Invitation revoked." : "Membership revoked.");
                 resource.reload();

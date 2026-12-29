@@ -32,4 +32,13 @@ router.get(
 
 router.put("/:id/training-groups", protect, authorizeRoles("coach"), saveTrainingGroups);
 
+const roster = require("../controllers/rosterController");
+const { throttle } = require("../services/identity");
+const limitInvite = throttle("invite", 20);
+const limitRoster = throttle("roster", 60);
+router.get("/:id/roster", protect, authorizeRoles("coach"), roster.getRoster);
+router.post("/:id/roster", protect, authorizeRoles("coach"),
+  (req, res, next) => (req.body?.action === "invite" ? limitInvite : limitRoster)(req, res, next),
+  roster.updateRoster);
+
 module.exports = router;

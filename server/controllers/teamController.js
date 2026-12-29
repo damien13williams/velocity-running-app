@@ -110,6 +110,8 @@ const getTeamById = async (req, res) => {
     team.workspaceRole = role;
     if (role === "assistant") team.athletes.forEach((person) => delete person.email);
     const teamData = role === "athlete" ? athleteTeam(team, req.user._id) : team;
+    teamData.canManageRoster = Boolean(req.workspace && (role === "owner" ||
+      (role === "coach" && String(team.coach?._id) === String(req.user._id))));
     return res.status(200).json({
       team: teamData,
       athleteCount: team.athletes.length,
