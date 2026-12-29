@@ -1,0 +1,70 @@
+name: Publish reviewed Splitline demo
+on:
+  push:
+    tags: ["splitline-demo-reviewed-*"]
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Full commit SHA approved for the synthetic demo
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/splitline-demo' && github.sha == inputs.reviewed_sha) ||
+      (github.event_name == 'push' && github.event.created && !github.event.deleted && github.ref_name == format('splitline-demo-reviewed-{0}', github.sha))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require exact demo branch head
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse refs/remotes/origin/feature/splitline-demo)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            test "$GITHUB_REF_NAME" = "splitline-demo-reviewed-$GITHUB_SHA"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/check-public-files.mjs
+      - run: npm ci --prefix client
+      - run: npm test --prefix client
+      - run: npm run lint --prefix client
+      - run: npm run build --prefix client
+      - run: npm run build:demo --prefix client
+      - run: node scripts/check-client-builds.mjs
+      - name: Check demo base and network restrictions
+        run: |
+          grep -Fq '/velocity-running-app/assets/' client/dist-demo/index.html
+          grep -Fq "connect-src 'none'" client/dist-demo/index.html
+          grep -Fq "form-action 'none'" client/dist-demo/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: client/dist-demo
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

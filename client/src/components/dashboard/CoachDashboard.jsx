@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatDate, sessionLabel } from "../../training";
 import TrainingLog from "./TrainingLog";
-import { Bars, Empty, Panel, Stat, Trends, WorkoutType, buttonClass, linkClass, primaryClass } from "./DashboardUI";
+import { Bars, Empty, Jump, Panel, Stat, Trends, WorkoutType, buttonClass, linkClass, primaryClass } from "./DashboardUI";
 import { mileageLabels, assignedGroups, coachEntries, decimal, distance, distanceValue, fullName, getDay, groupEntries, isActive,
   moveDay, pending, percent, showPercent, submissionDate, submitted, summaries, within, workoutLink } from "./metrics";
 
@@ -43,7 +43,7 @@ function Attention({ entries, dates, unit }) {
   }
   items.sort((a, b) => Number(pending(b.entry)) - Number(pending(a.entry)) || getDay(b.entry).localeCompare(getDay(a.entry)));
   return <Panel title="Action center" subtitle="Late logs and training flagged in the past 14 days"
-    aside={<a href="#feedback" className={linkClass}>Recent feedback</a>}>
+    aside={<Jump target="feedback" className={linkClass}>Recent feedback</Jump>}>
     {!items.length && <Empty>No training follow-ups in this view.</Empty>}
     {items.length > 0 && <ul className="divide-y divide-slate-100">{items.slice(0, 8).map(({ entry, flags }) =>
       <li key={entry._id} className="py-2.5">
@@ -101,7 +101,7 @@ function Monitoring({ people, entries, period, unit, openAthlete, today, label }
       || a.name.localeCompare(b.name));
 
   return <Panel title="Athlete monitoring" subtitle={`${label} · Current roster`} id="roster"
-    aside={<div className="flex flex-wrap gap-2">
+    aside={<div className="flex min-w-0 max-w-full flex-wrap gap-2">
       <input className={buttonClass} type="search" aria-label="Search athletes" placeholder="Search athletes" value={query} onChange={(event) => setQuery(event.target.value)} />
       <select aria-label="Training group" className={buttonClass} value={group} onChange={(event) => setGroup(event.target.value)}>
         <option value="">All groups</option><option value="none">Ungrouped</option>
@@ -154,7 +154,7 @@ function Distribution({ people, teams, period, unit }) {
       value={grouped ? "group" : "athlete"} onChange={(event) => { setGrouped(event.target.value === "group"); setPage(0); }}>
       <option value="athlete">By athlete</option><option value="group">By group</option></select>}>
     {data.length ? <Bars wrapLabels={!grouped} data={data.slice(page * 10, (page + 1) * 10)}
-      series={[{ key: "value", label: grouped ? "Completed per assigned athlete" : "Completed mileage", color: "bg-emerald-600" }]}
+      series={[{ key: "value", label: grouped ? "Completed per assigned athlete" : "Completed mileage", color: "cadence-completed" }]}
       unit={` ${unit}`} description="Select or hover over a bar to see the breakdown." /> : <Empty>No workouts assigned in this period.</Empty>}
     {data.length > 10 && <div className="mt-3 flex gap-2">
       <button type="button" className={buttonClass} disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
@@ -181,12 +181,12 @@ export function CoachDashboard({ assistant, data, dates, unit, calendar, teamId 
   const overdue = entries.filter((entry) => pending(entry) && getDay(entry) < dates.today);
   const range = weeks === 1 ? "This week" : `Last ${weeks} weeks, including this week`;
   return <>
-    <nav aria-label="Coach shortcuts" className="flex flex-wrap gap-2">
+    <nav aria-label="Coach shortcuts" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {!assistant && <>
       <Link to={`/planner${selected ? `?team=${selected}` : ""}`} className={primaryClass}>Open planner →</Link>
       <Link to={`/planner?${new URLSearchParams({ templates: "1", ...(selected && { team: selected }) })}`} className={buttonClass}>Workout templates</Link></>}
-      <a href="#feedback" className={buttonClass}>Review submissions</a>
-      <a href="#schedule" className={buttonClass}>Training calendar</a>
+      <Jump target="feedback">Review submissions</Jump>
+      <Jump target="schedule">Training calendar</Jump>
     </nav>
     {!teams.length && <Empty>Create a team to start assigning training and tracking submissions.</Empty>}
     <section aria-label="Team statistics" className="space-y-3">
@@ -198,7 +198,7 @@ export function CoachDashboard({ assistant, data, dates, unit, calendar, teamId 
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat title="Scheduled distance" value={distance(stats.planned, unit)} caption={range} />
-        <Stat title="Total team mileage" value={distance(stats.actual, unit)} caption={range} />
+        <Stat featured title="Total team mileage" value={distance(stats.actual, unit)} caption={range} />
         <Stat title="Team completion" value={showPercent(percent(stats.completed, stats.scheduled))} caption="Excludes rest days" />
         <Stat title="Average athlete mileage" value={distance(stats.averageKm, unit)} caption="Per athlete with assigned training in this period" />
       </div>
@@ -213,14 +213,14 @@ export function CoachDashboard({ assistant, data, dates, unit, calendar, teamId 
         </div>
       </details>
     </section>
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <Trends entries={entries} monday={dates.monday} unit={unit} coach />
+      <Distribution key={weeks} people={people} teams={teams} period={period} unit={unit} />
+    </div>
     {calendar}
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <Attention entries={entries} dates={dates} unit={unit} />
       <TeamToday assistant={assistant} sessions={entries} teams={teams} unit={unit} today={dates.today} teamId={selected} />
-    </div>
-    <div className="grid items-start gap-4 xl:grid-cols-2">
-      <Trends entries={entries} monday={dates.monday} unit={unit} coach />
-      <Distribution key={weeks} people={people} teams={teams} period={period} unit={unit} />
     </div>
     <Panel title="Weekly mileage targets" subtitle="Coach-set targets for the current week"
       aside={!assistant && <Link className={linkClass} to={`/planner${selected ? `?team=${selected}` : ""}`}>Open planner</Link>}>

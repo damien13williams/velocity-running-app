@@ -19,9 +19,17 @@ export function WorkoutType({ type }) {
   return <span className={`inline-block rounded-md px-2 py-1 text-xs font-semibold ${colors[type] || colors.rest}`}>{label(type)}</span>;
 }
 
+export function Jump({ target, children, className = buttonClass }) {
+  return <button type="button" className={className} onClick={() => {
+    const panel = document.getElementById(target);
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView();
+  }}>{children}</button>;
+}
+
 export function Panel({ title, children, aside, subtitle, id, className = "" }) {
   return (
-    <section id={id} className={`${panelClass} scroll-mt-4 ${className}`}>
+    <section id={id} tabIndex={id ? -1 : undefined} className={`${panelClass} scroll-mt-4 ${className}`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-bold tracking-tight text-slate-950">{title}</h2>
           {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}</div>
@@ -44,9 +52,10 @@ export function Skeleton() {
   </div>;
 }
 
-export function Stat({ title, value, caption }) {
-  return <div className={panelClass}><p className="text-sm font-semibold text-slate-600">{title}</p>
-    <p className="mt-2 text-3xl font-bold tracking-tight text-slate-950 tabular-nums">{value}</p>
+export function Stat({ title, value, caption, featured }) {
+  return <div className={`${panelClass} cadence-stat ${featured ? "featured" : ""}`}>
+    <p className="text-xs font-bold tracking-wide text-slate-600">{title}</p>
+    <strong className="text-slate-950 tabular-nums">{value}</strong>
     {caption && <p className="mt-1 text-xs leading-relaxed text-slate-600">{caption}</p>}</div>;
 }
 
@@ -56,7 +65,7 @@ export function Header({ user, dates, children }) {
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">
         {user.role === "coach" ? "Overview" : "Today"}
       </h1></div>
-    <div className="flex flex-wrap items-end gap-2">{children}</div>
+    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:flex sm:w-auto sm:max-w-full sm:flex-wrap">{children}</div>
   </header>;
 }
 
@@ -65,7 +74,7 @@ export function Calendar({ entries, monday, setMonday, today, unit, coach = fals
   const teamDetails = new Map(teams?.map((team) => [team._id, team]));
   return <Panel title={coach ? "Team schedule" : "Weekly schedule"} id="schedule"
     subtitle={`${formatDate(monday)} – ${formatDate(moveDay(monday, 6))}`}
-    aside={<div className="flex flex-wrap gap-2">
+    aside={<div className="flex min-w-0 max-w-full flex-wrap gap-2">
       <button type="button" className={buttonClass} onClick={() => setMonday(moveDay(monday, -7))}>Previous</button>
       <button type="button" className={buttonClass} onClick={() => setMonday(moveDay(monday, 7))}>Next</button>
     </div>}>
@@ -107,7 +116,9 @@ export function Calendar({ entries, monday, setMonday, today, unit, coach = fals
 export function Bars({ data, series, unit = "", description, ceiling = 0, wrapLabels = false }) {
   const [selected, setSelected] = useState(null);
   const active = data.find((row) => row.id === selected);
-  const maximum = Math.max(1, ceiling, ...data.flatMap((row) => series.map(({ key }) => row[key] ?? 0)));
+  const peak = Math.max(1, ceiling, ...data.flatMap((row) => series.map(({ key }) => row[key] ?? 0)));
+  const step = 10 ** Math.floor(Math.log10(peak / 4));
+  const maximum = ceiling || Math.ceil(peak / (4 * step)) * 4 * step;
   const describe = (row) => `${row.title || row.label} · ${series.map(({ key, label }) =>
     `${label} ${row[key] == null ? "unavailable" : `${decimal(row[key])}${unit}`}`).join(" · ")}`;
   return <div>
@@ -118,7 +129,11 @@ export function Bars({ data, series, unit = "", description, ceiling = 0, wrapLa
     <p className="mb-2 min-h-9 text-xs leading-relaxed text-slate-700" aria-live="polite">
       {active ? describe(active) : description}
     </p>
-    <div className="grid gap-1 overflow-x-auto border-b border-slate-200" style={{ gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(${wrapLabels ? "6rem" : "28px"}, 1fr))` }}>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+      <div aria-hidden="true" className="flex h-28 flex-col justify-between text-right text-[11px] font-semibold leading-none text-slate-600">
+        <span>{decimal(maximum)}{unit}</span><span>{decimal(maximum / 2)}</span><span>0</span>
+      </div>
+    <div className="cadence-bars grid gap-1 overflow-x-auto border-b border-slate-200" style={{ gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(${wrapLabels ? "3.5rem" : "40px"}, 1fr))` }}>
       {data.map((row) => <button key={row.id} type="button" title={describe(row)} aria-label={describe(row)}
         aria-pressed={selected === row.id} onClick={() => setSelected(row.id)} onFocus={() => setSelected(row.id)}
         onMouseEnter={() => setSelected(row.id)}
@@ -130,6 +145,7 @@ export function Bars({ data, series, unit = "", description, ceiling = 0, wrapLa
         <span className={`block py-2 text-[10px] font-semibold text-slate-600 sm:text-xs ${wrapLabels ? "break-words" : "truncate"}`}>{row.label}</span>
       </button>)}
     </div>
+    </div>
   </div>;
 }
 
@@ -137,10 +153,10 @@ export function Trends({ entries, monday, unit, coach = false }) {
   const [weeks, setWeeks] = useState(8);
   const [metric, setMetric] = useState("mileage");
   const metrics = {
-    mileage: { title: "Mileage", values: [{ key: "planned", label: "Planned", color: "bg-slate-400" }, { key: "actual", label: "Completed", color: "bg-emerald-600" }], unit: ` ${unit}` },
-    completion: { title: "Completion rate", values: [{ key: "completion", label: "Completed / assigned", color: "bg-emerald-600" }], unit: "%", ceiling: 100 },
+    mileage: { title: "Mileage", values: [{ key: "planned", label: "Planned", color: "bg-slate-800" }, { key: "actual", label: "Completed", color: "cadence-completed" }], unit: ` ${unit}` },
+    completion: { title: "Completion rate", values: [{ key: "completion", label: "Completed / assigned", color: "cadence-completed" }], unit: "%", ceiling: 100 },
     effort: { title: "Average RPE", values: [{ key: "effort", label: "Average RPE", color: "bg-violet-600" }], unit: "/10", ceiling: 10 },
-    ...(coach ? { average: { title: "Mileage per assigned athlete", values: [{ key: "average", label: "Completed per assigned athlete", color: "bg-emerald-600" }], unit: ` ${unit}` } }
+    ...(coach ? { average: { title: "Mileage per assigned athlete", values: [{ key: "average", label: "Completed per assigned athlete", color: "cadence-completed" }], unit: ` ${unit}` } }
       : { duration: { title: "Training duration", values: [{ key: "duration", label: "Completed duration", color: "bg-sky-700" }], unit: " min" } }),
   };
   const points = Array.from({ length: weeks }, (_, index) => {
@@ -157,7 +173,7 @@ export function Trends({ entries, monday, unit, coach = false }) {
   const selected = metrics[metric];
   return <Panel title={coach ? "Team training analytics" : "Training trends"}
     subtitle="Weeks start on Monday. The current week is in progress."
-    aside={<div className="flex flex-wrap gap-2">
+    aside={<div className="flex min-w-0 max-w-full flex-wrap gap-2">
       <select aria-label="Trend metric" className={buttonClass} value={metric} onChange={(event) => setMetric(event.target.value)}>
         {Object.entries(metrics).map(([key, value]) => <option key={key} value={key}>{value.title}</option>)}
       </select>

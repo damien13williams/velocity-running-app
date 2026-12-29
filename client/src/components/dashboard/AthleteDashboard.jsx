@@ -2,7 +2,7 @@ import { PlanDetails } from "../planner/PlannerForms";
 import TrainingLog from "./TrainingLog";
 import { Link } from "react-router-dom";
 import { formatDate, label, personalizedWorkout, sessionLabel } from "../../training";
-import { Bars, Empty, Panel, Stat, Trends, WorkoutType, buttonClass, linkClass, primaryClass } from "./DashboardUI";
+import { Bars, Empty, Jump, Panel, Stat, Trends, WorkoutType, buttonClass, linkClass, primaryClass } from "./DashboardUI";
 import { compareWorkouts, decimal, distance, distanceValue, duration, fullName, getDay, isActive, moveDay, pending, percent,
   showPercent, submitted, summaries, trainingLink, within } from "./metrics";
 
@@ -49,8 +49,8 @@ function MileageProgress({ entries, dates, unit, targets, teams }) {
         })}
       </ul>}
       <Bars data={days} unit={` ${unit}`} series={[
-        { key: "planned", label: "Planned", color: "bg-slate-400" },
-        { key: "actual", label: "Completed", color: "bg-emerald-600" },
+        { key: "planned", label: "Planned", color: "bg-slate-800" },
+        { key: "actual", label: "Completed", color: "cadence-completed" },
       ]} description="Daily mileage. Select a day for the breakdown." />
     </Panel>
   );
@@ -102,10 +102,10 @@ export function AthleteDashboard({ data, dates, unit, calendar, teamId }) {
     </div>
     <nav aria-label="Athlete shortcuts" className="flex flex-wrap gap-2">
       <Link className={primaryClass} to={log ? trainingLink(log, true) : plan}>Log training</Link>
-      <a className={buttonClass} href="#schedule">View schedule</a>
+      <Jump target="schedule">View schedule</Jump>
       <Link className={buttonClass} to={plan}>Assigned workouts</Link>
-      <a className={buttonClass} href="#training-log">Training history</a>
-      <Link className={buttonClass} to="/workspaces">Accept invitation</Link>
+      <Jump target="training-log">Training history</Jump>
+      {import.meta.env.MODE !== "demo" && <Link className={buttonClass} to="/workspaces">Accept invitation</Link>}
     </nav>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <Stat title="Completed workouts" value={`${weekly.completed} / ${weekly.scheduled}`} caption="This week, excluding rest days" />

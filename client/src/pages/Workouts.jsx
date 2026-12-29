@@ -173,7 +173,9 @@ function TeamWorkouts({ team, workoutId, review, submission, date, clearLink }) 
           onClick={() => setEditor("new")}>Create workout</button>}
       </div>
       {!readOnly && !team.athletes.some((athlete) => athlete.role === "athlete") &&
-        <p className="mb-4 text-sm text-slate-500">Invite athletes from <Link to="/teams" className={action}>Teams</Link> to start assigning workouts.</p>}
+        <p className="mb-4 text-sm text-slate-500">{import.meta.env.MODE === "demo"
+          ? "Invitations are unavailable in the demo. Select a seeded team to assign workouts."
+          : <>Invite athletes from <Link to="/teams" className={action}>Teams</Link> to start assigning workouts.</>}</p>}
       {workoutId && <button type="button" className={action} onClick={clearLink}>Show all team workouts</button>}
       <Feedback {...resource} />
       <SaveFeedback feedback={feedback} busy={busy} />

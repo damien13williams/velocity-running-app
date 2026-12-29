@@ -83,7 +83,7 @@ export function AuthLayout({ title, intro, children }) {
   return (
     <main className="grid min-h-dvh bg-white lg:grid-cols-2">
       <aside className="relay-auth hidden p-12 text-white lg:block xl:p-16">
-        <img src="/velocity-logo-dark.svg" alt="Velocity Training" className="w-56" />
+        <img src={import.meta.env.BASE_URL + "velocity-logo-dark.svg"} alt="Velocity Training" className="w-56" />
         <div className="mt-24 max-w-lg pb-40">
           <p className="text-5xl font-bold leading-tight tracking-tight xl:text-6xl">
             Every mile.<br /><span className="text-emerald-400">One team.</span>
@@ -92,7 +92,7 @@ export function AuthLayout({ title, intro, children }) {
         </div>
       </aside>
       <section className="mx-auto w-full max-w-lg self-center px-6 py-10 sm:px-10">
-        <img src="/velocity-logo-light.svg" alt="Velocity Training" className="mb-10 w-44 lg:hidden" />
+        <img src={import.meta.env.BASE_URL + "velocity-logo-light.svg"} alt="Velocity Training" className="mb-10 w-44 lg:hidden" />
         <h1 className="text-3xl font-bold text-slate-950 sm:text-4xl">{title}</h1>
         <p className="mt-2 mb-7 text-slate-600">{intro}</p>
         {children}

@@ -1,7 +1,7 @@
 import { selectedWorkspace, readOnlyTeam } from "../workspaceScope";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useMatch, Navigate, NavLink, Outlet, useOutletContext } from "react-router-dom";
-import { api, useResource } from "../api";
+import { api, useResource, sessionKey, workspaceKey } from "../api";
 
 export function Feedback({ loading, error, reload }) {
   if (loading) return <p role="status" className="my-4 text-slate-500">Loading…</p>;
@@ -15,7 +15,7 @@ export function Feedback({ loading, error, reload }) {
 }
 
 export function Session() {
-  const [active, setActive] = useState(() => Boolean(sessionStorage.getItem("token")));
+  const [active, setActive] = useState(() => Boolean(sessionStorage.getItem(sessionKey)));
   const session = useResource(active ? "/users/me" : null);
 
   useEffect(() => {
@@ -38,18 +38,18 @@ export function Session() {
 
 async function loadMemberships(path, options) {
   const result = await api(path, options);
-  const selected = sessionStorage.getItem("workspaceId");
+  const selected = sessionStorage.getItem(workspaceKey);
   const spaces = result.workspaces;
   const active = selectedWorkspace(spaces, selected);
   if (!options.signal.aborted) {
-    if (active) sessionStorage.setItem("workspaceId", active._id);
-    else if (!selectedMode()) sessionStorage.removeItem("workspaceId");
+    if (active) sessionStorage.setItem(workspaceKey, active._id);
+    else if (!selectedMode()) sessionStorage.removeItem(workspaceKey);
   }
   return { spaces, active };
 }
 
 function selectedMode() {
-  return sessionStorage.getItem("workspaceId") === "personal" ? "personal" : null;
+  return sessionStorage.getItem(workspaceKey) === "personal" ? "personal" : null;
 }
 
 function Membership({ user }) {
@@ -80,7 +80,7 @@ export function SignOut() {
       } catch {
         // Always end the local session, even when the server is unavailable.
       }
-      sessionStorage.removeItem("workspaceId");
+      sessionStorage.removeItem(workspaceKey);
       sessionStorage.removeItem("token");
       sessionStorage.removeItem("user");
       window.dispatchEvent(new Event("velocity:signout"));
@@ -98,7 +98,7 @@ const icons = {
   Profile: "M4 21a8 8 0 0 1 16 0M12 3a4 4 0 1 0 .01 8A4 4 0 0 0 12 3",
 };
 
-export function Workspace() {
+export function Workspace({ demoBar }) {
   const user = useOutletContext();
   const location = useLocation();
   const coach = user.role === "coach";
@@ -126,9 +126,12 @@ export function Workspace() {
     ["/profile", "Profile", "Profile"],
   ];
   return <div className="min-h-dvh bg-slate-100">
-    <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-4">Skip to content</a>
+    <a href="#content" onClick={event => {
+      event.preventDefault();
+      document.getElementById("content").focus();
+    }} className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-4">Skip to content</a>
     <aside className="rail flex items-center justify-between px-4 py-2 lg:fixed lg:inset-y-0 lg:w-60 lg:flex-col lg:items-stretch lg:overflow-auto lg:px-5 lg:py-7">
-      <img src="/velocity-logo-dark.svg" alt="Velocity Training" className="w-32 lg:mb-10 lg:w-44" />
+      <img src={import.meta.env.BASE_URL + "velocity-logo-dark.svg"} alt="Velocity Training" className="w-32 lg:mb-10 lg:w-44" />
       <p className="mb-3 hidden text-xs font-semibold uppercase tracking-widest text-slate-300 lg:block">{role} workspace</p>
       {active && <Link to={"/teams"+query} className="mb-5 hidden rounded-xl bg-white/10 p-3 text-sm font-bold text-white lg:block">{active.name}</Link>}
       <nav aria-label="Workspace" className="rail fixed inset-x-0 bottom-0 z-30 flex p-1 pb-[max(.25rem,env(safe-area-inset-bottom))] lg:static lg:block lg:space-y-2 lg:p-0">
@@ -141,13 +144,14 @@ export function Workspace() {
       <div className="lg:mt-auto lg:border-t lg:border-white/15 lg:pt-5">
         <p className="hidden break-words font-semibold text-white lg:block">{user.firstName} {user.lastName}</p>
         <p className="mb-4 hidden text-xs capitalize lg:block">{role}</p>
-        <SignOut />
+        {!demoBar && <SignOut />}
       </div>
     </aside>
-    <main id="content" className="team-surface min-w-0 pb-24 lg:ml-60 lg:pb-8">
+    <main id="content" tabIndex={-1} className="team-surface min-w-0 pb-24 lg:ml-60 lg:pb-8">
+      {demoBar}
       {!admin && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-sm sm:px-8">
         <span className="font-semibold">{user.workspace && user.workspace.name + " · "}{role}{assistant && " · Read only"}</span>
-        <Link className="py-2 font-semibold text-emerald-700" to="/workspaces">Workspaces & invitations</Link>
+        {!demoBar && <Link className="py-2 font-semibold text-emerald-700" to="/workspaces">Workspaces & invitations</Link>}
       </div>}
       {requested && !active && user.workspace ? roster.loading || roster.error ? <Feedback {...roster} /> :
         <p role="alert" className="p-6">This team is unavailable in this workspace. <Link className="underline" to="/teams">View teams</Link></p>

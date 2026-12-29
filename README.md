@@ -56,3 +56,11 @@ Only synthetic accounts are supported in this build. Set `VELOCITY_TEST_MAIL=mem
 4. Sign out to invalidate sessions across devices. Bearer sessions expire after one hour. Recovery rotates the session version. Rate limits and synthetic mail are process-local. Use a shared limiter and an approved secure mail provider before public use.
 
 Check `/health/live` for HTTP availability and `/health/ready` for a writable replica-set primary. Run `node scripts/check-public-files.mjs` and `npm audit --prefix server --audit-level=high` plus the equivalent client audit alongside the verification commands above. Review candidate files manually too.
+
+## Splitline synthetic demo
+
+Run `npm run build:demo --prefix client` to produce the static site in `client/dist-demo`. Preview with `npm exec --prefix client -- vite preview --config client/vite.demo.config.js --outDir client/dist-demo` from the repository root, then open the displayed origin at `/velocity-running-app/#/dashboard`. The ordinary build remains in `client/dist`. After building both variants run `node scripts/check-client-builds.mjs`.
+
+Choose a fictional coach, assistant or athlete using **View as**. Changes are stored in the current browser tab. **Reset demo** restores the fictional programs and training history relative to today's date. Use invented details only. Anyone using this demo can switch roles and inspect the fixture. It cannot demonstrate secure identity, private data protection or cross-device synchronization. Account forms, live invitations and network API access are disabled.
+
+The Pages workflow publishes only the static demo directory. Require independent review and green Verify on the exact feature/splitline-demo head first. The release operator can explicitly dispatch the workflow with that branch and full reviewed SHA once the workflow is on the default branch. Alternatively a new lightweight tag named `splitline-demo-reviewed-<full-sha>` on that exact branch head triggers the same checks. Ordinary branch pushes do not deploy. Pages must use GitHub Actions and its environment must authorize the chosen release ref. Never weaken environment protections for a preview. Confirm the URL reported by the successful deployment in a fresh browser, including a direct refresh at `#/planner` and a role change and reset before sharing.

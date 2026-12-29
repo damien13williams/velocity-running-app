@@ -34,7 +34,9 @@ export default function Dashboard() {
   const [params, setParams] = useSearchParams();
   const requested = params.get("team") || "";
   const setTeamId = team => setParams(team ? { team } : {});
-  const [unit, setUnit] = useState(() => localStorage.getItem("velocity:distance") === "km" ? "km" : "mi");
+  const storage = import.meta.env.MODE === "demo" ? sessionStorage : localStorage;
+  const distanceKey = import.meta.env.MODE === "demo" ? "vt-demo-distance" : "velocity:distance";
+  const [unit, setUnit] = useState(() => storage.getItem(distanceKey) === "km" ? "km" : "mi");
   const dates = dashboardDates();
 
   const coach = user.role === "coach";
@@ -50,16 +52,16 @@ export default function Dashboard() {
 
   return <div className="mx-auto max-w-screen-2xl space-y-5 px-4 py-6 text-slate-900 sm:px-6 lg:px-8">
     <Header user={user} dates={dates}>
-      {knownTeams.length > 0 && <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+      {knownTeams.length > 0 && <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs font-semibold text-slate-700">
         Team<select className={buttonClass} value={teamId} disabled={!knownTeams.length} onChange={(event) => setTeamId(event.target.value)}>
           <option value="">All teams</option>
           {knownTeams.map((team) => <option key={team._id} value={team._id}>{team.name}</option>)}
         </select>
       </label>}
-      <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+      <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs font-semibold text-slate-700">
         Distance<select className={buttonClass} value={unit} onChange={(event) => {
           setUnit(event.target.value);
-          localStorage.setItem("velocity:distance", event.target.value);
+          storage.setItem(distanceKey, event.target.value);
         }}><option value="mi">Miles</option><option value="km">Kilometers</option></select>
       </label>
     </Header>
