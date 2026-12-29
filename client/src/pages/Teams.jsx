@@ -6,8 +6,9 @@ import { Feedback } from "../components/Workspace";
 
 function Teams() {
   const user = useOutletContext();
+  const owner = user.workspace?.role === "owner";
+  const assistant = user.assistant;
   const isCoach = user?.role === "coach";
-  const isAthlete = user?.role === "athlete";
 
   const teamList = useResource("/teams/my-teams");
   const [params, setParams] = useSearchParams();
@@ -20,7 +21,6 @@ function Teams() {
 
   const [teamName, setTeamName] = useState("");
   const [description, setDescription] = useState("");
-  const [joinCode, setJoinCode] = useState("");
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -42,29 +42,6 @@ function Teams() {
       setTeamName("");
       setDescription("");
       setShowCreateForm(false);
-
-      teamList.reload();
-      window.dispatchEvent(new Event("velocity:teams"));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Athlete: Join a team
-  const handleJoinTeam = async (event) => {
-    event.preventDefault();
-
-    setSubmitting(true);
-    setMessage("");
-    setError("");
-
-    try {
-      await api("/teams/join", { method: "POST", body: { joinCode } });
-
-      setMessage("You successfully joined the team!");
-      setJoinCode("");
 
       teamList.reload();
       window.dispatchEvent(new Event("velocity:teams"));
@@ -101,8 +78,8 @@ function Teams() {
 
             <p className="mt-2 text-slate-500">
               {isCoach
-                ? "Create teams, manage rosters, and prepare training."
-                : "View your training groups or join a team."}
+                ? "View your team roster and training groups."
+                : "View your training groups."}
             </p>
           </div>
 
@@ -114,7 +91,7 @@ function Teams() {
               Back to Teams
             </button>
           ) : (
-            isCoach && (
+            owner && (
               <button
                 onClick={() => setShowCreateForm(!showCreateForm)}
                 className="rounded-lg bg-emerald-400 px-5 py-3 font-semibold text-slate-950 hover:bg-emerald-400"
@@ -149,8 +126,8 @@ function Teams() {
         {/* TEAM DETAILS */}
         {selectedId ? (selectedTeam &&
           <div className="space-y-6">
-            {isCoach && <Link to={`/workouts?team=${selectedTeam._id}`} className="font-semibold text-emerald-700 hover:underline">Manage team workouts</Link>}
-            {isCoach && <TrainingGroups key={selectedTeam._id} team={selectedTeam} reload={details.reload} />}
+            {isCoach && <Link to={`/workouts?team=${selectedTeam._id}`} className="font-semibold text-emerald-700 hover:underline">View team workouts</Link>}
+            {isCoach && !assistant && selectedTeam.workspaceRole !== "assistant" && <TrainingGroups key={selectedTeam._id} team={selectedTeam} reload={details.reload} />}
             {!isCoach && selectedTeam.trainingGroups?.length > 0 &&
               <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm">Training group <strong>{selectedTeam.trainingGroups[0].name}</strong></p>}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -178,35 +155,6 @@ function Teams() {
                 />
               </div>
 
-              {isCoach && (
-                <div className="mt-6 rounded-xl bg-emerald-50 p-4">
-                  <p className="text-sm font-semibold text-emerald-800">
-                    Team Join Code
-                  </p>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-4">
-                    <span className="font-mono text-xl font-bold tracking-wider text-slate-900">
-                      {selectedTeam.joinCode}
-                    </span>
-
-                    <button
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(
-                            selectedTeam.joinCode
-                          );
-                          setMessage("Join code copied!");
-                        } catch {
-                          setError("Could not copy the join code.");
-                        }
-                      }}
-                      className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-700"
-                    >
-                      Copy Code
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
 
             {isCoach && (
@@ -258,7 +206,7 @@ function Teams() {
         ) : (
           <>
             {/* COACH CREATE TEAM FORM */}
-            {isCoach && showCreateForm && (
+            {owner && showCreateForm && (
               <form
                 onSubmit={handleCreateTeam}
                 className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -274,6 +222,7 @@ function Teams() {
                     </label>
 
                     <input
+                      aria-label="Team name"
                       value={teamName}
                       onChange={(e) => setTeamName(e.target.value)}
                       required
@@ -289,6 +238,7 @@ function Teams() {
                     </label>
 
                     <textarea
+                      aria-label="Description" maxLength={2000}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       rows={3}
@@ -303,40 +253,6 @@ function Teams() {
                     className="rounded-lg bg-slate-900 px-6 py-3 font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                   >
                     {submitting ? "Creating..." : "Create Team"}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* ATHLETE JOIN TEAM FORM */}
-            {isAthlete && (
-              <form
-                onSubmit={handleJoinTeam}
-                className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <h2 className="text-xl font-bold text-slate-900">
-                  Join a Team
-                </h2>
-
-                <p className="mt-2 text-sm text-slate-500">
-                  Enter the join code provided by your coach.
-                </p>
-
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <input
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value)}
-                    required
-                    placeholder="Enter join code"
-                    className="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 uppercase outline-none focus:border-emerald-500"
-                  />
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="rounded-lg bg-emerald-400 px-6 py-3 font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                  >
-                    {submitting ? "Joining..." : "Join Team"}
                   </button>
                 </div>
               </form>
@@ -357,9 +273,9 @@ function Teams() {
                   </h3>
 
                   <p className="mt-2 text-slate-500">
-                    {isCoach
+                    {owner
                       ? "Create your first team to start managing athletes."
-                      : "Join a team using a code from your coach."}
+                      : "Accept an invitation in Workspaces & invitations."}
                   </p>
                 </div>
               ) : (

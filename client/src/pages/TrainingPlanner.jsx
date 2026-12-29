@@ -36,7 +36,7 @@ export default function TrainingPlanner() {
   const [busy, setBusy] = useState(false);
   const [localTargets, setLocalTargets] = useState({});
   const roster = useResource("/teams/my-teams");
-  const teams = roster.data?.teams || [];
+  const teams = roster.data?.teams.filter(team => team.workspaceRole !== "assistant") || [];
   const team = teams.find((item) => item._id === params.get("team")) || teams[0];
   const days = calendarDays(cursor, monthly);
   const resource = useResource(team ? dashboardPath("coach", days[0], days.at(-1), team._id) : null);

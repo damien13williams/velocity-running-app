@@ -1,217 +1,142 @@
-const users = require("../data/users");
+const mongoose = require("mongoose");
 const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const mail = require("../services/mail");
+const { code, digest, tokenOK, nameOK, address, audit, invalid } = require("../services/identity");
+const { ensureWorkspace } = require("./workspaceController");
 
-// GET ALL USERS
-const getUsers = async (req, res) => {
-  try {
-    const users = await User.find().select("-password");
+const publicFields = "firstName lastName email role";
+const dummyHash = bcrypt.hash(code(), 10);
+const validCredential = value => typeof value === "string" && !!value && Buffer.byteLength(value) <= 72;
+const passwordOK = value => typeof value === "string" && value.trim().length >= 12 &&
+  Buffer.byteLength(value) <= 72 && !value.includes("\0");
+const accepted = res => res.status(202).json({ message: "If eligible, check your email for a code." });
+const badCode = res => res.status(400).json({ message: "Invalid or expired code." });
 
-    res.status(200).json(users);
-  } catch (error) {
-    res.status(500).json({
-      message: "Error getting users",
-    });
-  }
-};
-
-function publicLegacyUser(user) {
-  const { id, firstName, lastName, email, role } = user;
-  return { id, firstName, lastName, email, role };
+async function getUsers(req, res) {
+  res.json(await User.find().select(publicFields));
 }
 
-// GET ONE USER
-const getUserById = (req, res) => {
-  const id = Number(req.params.id);
+async function getUserById(req, res) {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return invalid(res);
+  const user = await User.findById(req.params.id).select(publicFields);
+  if (!user) return res.status(404).json({ message: "User not found." });
+  res.json(user);
+}
 
-  const user = users.find((user) => user.id === id);
-
-  if (!user) {
-    return res.status(404).json({
-      message: "User not found",
-    });
-  }
-
-  res.status(200).json(publicLegacyUser(user));
-};
-
-// REGISTER USER
-const registerUser = async (req, res) => {
+async function registerUser(req, res) {
+  const { firstName, lastName, role, password } = req.body;
+  const email = address(req.body.email);
+  if (!email || !["coach", "athlete"].includes(role) || !nameOK(firstName) ||
+      !nameOK(lastName) || !passwordOK(password)) return invalid(res);
+  const token = code();
+  const verificationExpiresAt = new Date(Date.now() + 86400000);
+  const hashed = await bcrypt.hash(password, 10);
+  // A repeated signup must invalidate credentials and codes chosen by a
+  // prior unverified registrant. Never replace migrated or verified users.
+  const pending = { email, pendingSignup: true, verifiedAt: null };
+  const details = { firstName, lastName, role, password: hashed,
+    verificationTokenHash: digest(token), verificationExpiresAt };
+  let user;
   try {
-    const { firstName, lastName, email, password, role } = req.body;
-
-    if (!["athlete", "coach"].includes(role)) {
-      return res.status(400).json({
-        message: "Please select a valid account type",
-      });
-    }
-    // Make sure all required fields were provided
-    if (!firstName || !lastName || !email || !password || !role) {
-      return res.status(400).json({
-        message: "Please provide all required fields",
-      });
-    }
-
-    // Check MongoDB to see if this email is already registered
-    const existingUser = await User.findOne({ email });
-
-    if (existingUser) {
-      return res.status(400).json({
-        message: "User already exists",
-      });
-    }
-
-    // Hash the password before saving it
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Create the user in MongoDB
-    const newUser = await User.create({
-      firstName,
-      lastName,
-      email,
-      password: hashedPassword,
-      role,
-    });
-
-    // Return the user without sending the password back
-    res.status(201).json({
-      message: "User registered successfully",
-      user: {
-        id: newUser._id,
-        firstName: newUser.firstName,
-        lastName: newUser.lastName,
-        email: newUser.email,
-        role: newUser.role,
-      },
-    });
+    user = await User.findOneAndUpdate(pending, { $set: details },
+      { upsert: true, returnDocument: "after", runValidators: true });
   } catch (error) {
-    console.error(error);
-
-    res.status(500).json({
-      message: "Server error",
-    });
+    if (error.code === 11000) return accepted(res);
+    throw error;
   }
-};
+  mail.sendMail(email, "verify", token, verificationExpiresAt);
+  await audit("registered", user._id);
+  return accepted(res);
+}
 
-// LOGIN USER
-const loginUser = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    // Make sure email and password were provided
-    if (!email || !password) {
-      return res.status(400).json({
-        message: "Please provide email and password",
-      });
-    }
-
-    // Find the user in MongoDB
-    const user = await User.findOne({ email });
-
-    if (!user) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-
-    // Compare entered password with hashed MongoDB password
-    const passwordMatches = await bcrypt.compare(
-      password,
-      user.password
-    );
-
-    if (!passwordMatches) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-
-    // Create authentication token
-    const token = jwt.sign(
-      {
-        userId: user._id,
-        role: user.role,
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: "1d",
-      }
-    );
-
-    // Send token and user information to frontend
-    res.status(200).json({
-      message: "Login successful",
-      token,
-      user: {
-        id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        role: user.role,
-      },
+function requestCode(type) {
+  const verifying = type === "verify";
+  return async (req, res) => {
+    const email = address(req.body.email);
+    if (!email) return invalid(res);
+    const token = code();
+    const expiresAt = new Date(Date.now() + (verifying ? 86400000 : 1800000));
+    const user = await User.findOneAndUpdate({
+      email, ...(verifying ? { verifiedAt: null } : { pendingSignup: { $ne: true } }),
+    }, { $set: verifying
+      ? { verificationTokenHash: digest(token), verificationExpiresAt: expiresAt }
+      : { resetTokenHash: digest(token), resetExpiresAt: expiresAt },
     });
-  } catch (error) {
-    console.error("Login error:", error);
+    if (user) mail.sendMail(email, type, token, expiresAt);
+    return accepted(res);
+  };
+}
 
-    res.status(500).json({
-      message: "Server error",
-    });
-  }
-};
-
-// UPDATE USER
-const updateUser = (req, res) => {
-  const id = Number(req.params.id);
-
-  const user = users.find(
-    (user) => user.id === id
-  );
-
-  if (!user) {
-    return res.status(404).json({
-      message: "User not found",
-    });
-  }
-
-  user.firstName = req.body.firstName || user.firstName;
-  user.lastName = req.body.lastName || user.lastName;
-  user.email = req.body.email || user.email;
-  user.role = req.body.role || user.role;
-
-  res.status(200).json({
-    message: "User updated successfully",
-    user: publicLegacyUser(user),
+async function verify(req, res) {
+  const { token, password } = req.body;
+  if (!tokenOK(token) || !validCredential(password)) return badCode(res);
+  const pending = { verifiedAt: null, verificationTokenHash: digest(token) };
+  const candidate = await User.findOne({ ...pending, verificationExpiresAt: { $gt: new Date() } })
+    .select("+password");
+  // Bind the mailbox code to the password chosen by this registrant.
+  const matches = await bcrypt.compare(password, candidate?.password || await dummyHash);
+  if (!candidate || !matches) return badCode(res);
+  const verified = await mongoose.connection.transaction(async session => {
+    const user = await User.findOneAndUpdate({
+      ...pending, _id: candidate._id, password: candidate.password,
+      verificationExpiresAt: { $gt: new Date() },
+    }, {
+      $set: { verifiedAt: new Date() },
+      $unset: { pendingSignup: 1, verificationTokenHash: 1, verificationExpiresAt: 1 },
+      $inc: { sessionVersion: 1 },
+    }, { session });
+    if (!user) return false;
+    if (user.role === "coach") await ensureWorkspace(user, user.firstName + "'s workspace", session);
+    await audit("verified", user._id, undefined, session);
+    return true;
   });
-};
+  if (!verified) return badCode(res);
+  res.json({ message: "Email verified. Sign in to continue." });
+}
 
-// DELETE USER 
-const deleteUser = (req, res) => {
-  const id = Number(req.params.id);
-
-  const index = users.findIndex(
-    (user) => user.id === id
-  );
-
-  if (index === -1) {
-    return res.status(404).json({
-      message: "User not found",
-    });
-  }
-
-  const deletedUser = users.splice(index, 1);
-
-  res.status(200).json({
-    message: "User deleted successfully",
-    user: publicLegacyUser(deletedUser[0]),
+async function resetPassword(req, res) {
+  const { token, password } = req.body;
+  if (!tokenOK(token) || !passwordOK(password)) return invalid(res);
+  const hash = await bcrypt.hash(password, 10);
+  const user = await User.findOneAndUpdate({
+    pendingSignup: { $ne: true }, resetTokenHash: digest(token), resetExpiresAt: { $gt: new Date() },
+  }, {
+    $set: { password: hash }, $inc: { sessionVersion: 1 },
+    // Recovery never activates an unverified legacy account. Require a fresh code.
+    $unset: { resetTokenHash: 1, resetExpiresAt: 1, verificationTokenHash: 1, verificationExpiresAt: 1 },
   });
-};
+  if (!user) return badCode(res);
+  await audit("password_reset", user._id);
+  res.json({ message: "Password changed. Sign in again." });
+}
 
-module.exports = {
-  getUsers,
-  getUserById,
-  registerUser,
-  loginUser,
-  updateUser,
-  deleteUser,
-};
+async function loginUser(req, res) {
+  const email = address(req.body.email);
+  const { password } = req.body;
+  if (!email || !validCredential(password)) {
+    return invalid(res);
+  }
+  const user = await User.findOne({ email }).select("+password +verifiedAt +sessionVersion");
+  const matches = await bcrypt.compare(password, user?.password || await dummyHash);
+  if (!user || !matches) {
+    await audit("login_failed");
+    return res.status(401).json({ message: "Invalid email or password." });
+  }
+  if (!user.verifiedAt) return res.status(403).json({ message: "Verify your email before signing in." });
+  const token = jwt.sign({ userId: user.id, version: user.sessionVersion }, process.env.JWT_SECRET,
+    { expiresIn: "1h", algorithm: "HS256" });
+  await audit("login", user._id);
+  res.set("Cache-Control", "no-store").json({ token, user: {
+    id: user.id, firstName: user.firstName, lastName: user.lastName, email, role: user.role,
+  } });
+}
+
+async function logout(req, res) {
+  await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
+  await audit("logout_all", req.user._id);
+  res.json({ message: "Signed out on all devices." });
+}
+
+module.exports = { getUsers, getUserById, loginUser, registerUser, verify, requestCode, resetPassword, logout };

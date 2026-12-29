@@ -14,7 +14,7 @@ const Template = require("../models/WorkoutTemplate");
 const Target = require("../models/WeeklyMileageTarget");
 
 const id = () => new mongoose.Types.ObjectId();
-const same = (a, b) => String(a) === String(b);
+const same = (a, b) => String(a ?? null) === String(b ?? null);
 
 function matches(record, query) {
   return Object.entries(query).every(([key, expected]) => {
@@ -40,7 +40,7 @@ function request(method, path, user, body) {
   const req = new IncomingMessage(socket);
   req.method = method;
   req.url = "/api" + path;
-  if (user) req.headers.authorization = "Bearer " + jwt.sign({ userId: user._id }, process.env.JWT_SECRET);
+  if (user) req.headers.authorization = "Bearer " + jwt.sign({ userId: user._id, version: 0 }, process.env.JWT_SECRET, { expiresIn: "1h" });
   if (body !== undefined) {
     const payload = Buffer.from(JSON.stringify(body));
     req.headers["content-type"] = "application/json";
@@ -62,10 +62,10 @@ test("planner and athlete workflow through Express with isolated model stubs", {
     if (secret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = secret;
   });
-  const coach = { _id: id(), role: "coach" };
-  const outsider = { _id: id(), role: "coach" };
-  const athlete = { _id: id(), role: "athlete" };
-  const teammate = { _id: id(), role: "athlete" };
+  const coach = { _id: id(), verifiedAt: new Date(), sessionVersion: 0, role: "coach" };
+  const outsider = { _id: id(), verifiedAt: new Date(), sessionVersion: 0, role: "coach" };
+  const athlete = { _id: id(), verifiedAt: new Date(), sessionVersion: 0, role: "athlete" };
+  const teammate = { _id: id(), verifiedAt: new Date(), sessionVersion: 0, role: "athlete" };
   const users = [coach, outsider, athlete, teammate];
   const team = new Team({ name: "Distance", coach: coach._id, athletes: [athlete._id, teammate._id], joinCode: "fixture",
     trainingGroups: [{ name: "Threshold group", athletes: [athlete._id, teammate._id] }] });

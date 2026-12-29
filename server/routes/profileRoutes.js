@@ -9,7 +9,8 @@ const Goal = require("../models/Goal");
 const CoachNote = require("../models/CoachNote");
 const Workout = require("../models/Workout");
 const Assignment = require("../models/WorkoutAssignment");
-const { teamScope, lockTeam } = require("../services/teamAccess");
+const Membership = require("../models/Membership");
+const { teamRole, teamScope, lockTeam } = require("../services/teamAccess");
 const { assignmentFields, workoutFields, validId } = require("../services/trainingPlan");
 const { validateFields, cleanText, validateRecord, personalRecords } = require("../services/personalRecords");
 
@@ -35,7 +36,7 @@ async function records(athleteId, self) {
 router.use("/profile", protect, authorizeRoles("athlete", "coach"));
 router.get("/profile", async (req, res) => {
   const own = req.user.role === "athlete" ? await records(req.user._id, true) : { races: [], goals: [], prs: [] };
-  res.json({ profile: req.user, ...own });
+  res.json({ profile: view(req.user, ["firstName", "lastName", "email", "role"]), ...own });
 });
 
 router.patch("/profile", async (req, res) => {
@@ -75,11 +76,19 @@ const detail = "/teams/:teamId/athletes/:athleteId";
 router.use(detail, protect, authorizeRoles("coach"), async (req, res, next) => {
   const { teamId, athleteId } = req.params;
   if (![teamId, athleteId].every(validId)) return res.status(400).json({ message: "Invalid team or athlete ID." });
-  const team = await Team.findOne({ _id: teamId, ...teamScope(req.user), athletes: athleteId }).select("name").lean();
+  const team = await Team.findOne({ _id: teamId, ...teamScope(req.user), athletes: athleteId }).select("workspace name coach").lean();
   if (!team) return missing(res);
+  if (req.workspace) {
+    if (teamRole(team, req.user) === "assistant" && req.path !== "/") {
+      return res.status(403).json({ message: "Private notes require coaching access." });
+    }
+    if (!(await Membership.exists({ workspace: team.workspace, team: teamId, active: true, role: "athlete", user: athleteId }))) {
+      return missing(res);
+    }
+  }
   const profile = await User.findOne({ _id: athleteId, role: "athlete" }).select("firstName lastName role").lean();
   if (!profile) return missing(res);
-  res.locals.team = team;
+  res.locals.team = { _id: team._id, name: team.name, ...(req.workspace && { workspaceRole: teamRole(team, req.user) }) };
   res.locals.profile = profile;
   res.locals.noteScope = { author: req.user._id, team: teamId, athlete: athleteId };
   next();
@@ -127,6 +136,7 @@ router.patch(detail + "/notes/:id", writeNote);
 
 router.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
+  if (error.status === 404) return missing(res);
   if (error.status === 400) return res.status(400).json({ message: error.message });
   if (error.status === 409 || error.name === "VersionError") {
     return res.status(409).json({ message: "This record or roster changed. Reload and try again." });

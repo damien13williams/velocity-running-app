@@ -45,3 +45,14 @@ Use **Workout templates** to store reusable plans. Use **Mileage targets** to se
 Use **Duplicate week** to preview sessions, omit workouts, choose recipients, and decide how to handle matching titles and session times. Copies retain their weekday and session time. Matching athletes retain plan overrides. Each copied assignment starts with a clean submission.
 
 The database stores distances in kilometers and durations in seconds. Dates are stored as calendar dates and explicit start times are local wall-clock times. Workout writes and week copies use MongoDB transactions, so use MongoDB Atlas or another MongoDB replica set. Run the automated suites with `npm --prefix server test` and `npm --prefix client test`.
+
+## Accounts and program access
+
+Only synthetic accounts are supported in this build. Set `VELOCITY_TEST_MAIL=memory` for an isolated local API process. The test harness retrieves verification, reset and invitation codes in that same process via `server/services/mail.js`. There is no HTTP inbox, console output or real email delivery. A standalone browser cannot retrieve codes on its own. With no provider configured, mail-dependent routes return 503. Production disables the memory provider.
+
+1. Register an athlete or coach, verify the email code with the account password and sign in. Existing users request a verification code first. If they need a password reset, finish recovery before requesting a fresh verification code.
+2. A new verified coach owns a workspace. Open Teams to create a team. Use Workspaces & invitations to invite a coach, assistant or athlete to a team by email. Assistants register as coaches. Only the intended verified recipient can accept. Team codes cannot grant access.
+3. Choose a workspace before opening team links. Selection is per tab. The API uses `X-Workspace-Id` and checks active membership on each request. An owner manages invitations and teams. Coaches can write on assigned teams. Assistants have read access on assigned teams. Private notes require current coaching authority and authorship. Athlete profiles, goals, performances and redacted personal submissions survive team removal.
+4. Sign out to invalidate sessions across devices. Bearer sessions expire after one hour. Recovery rotates the session version. Rate limits and synthetic mail are process-local. Use a shared limiter and an approved secure mail provider before public use.
+
+Check `/health/live` for HTTP availability and `/health/ready` for a writable replica-set primary. Run `node scripts/check-public-files.mjs` and `npm audit --prefix server --audit-level=high` plus the equivalent client audit alongside the verification commands above. Review candidate files manually too.

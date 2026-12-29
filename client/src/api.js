@@ -1,3 +1,4 @@
+import { scopeHeaders } from "./workspaceScope";
 import { useEffect, useState } from "react";
 
 export const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5009/api";
@@ -8,6 +9,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
     method,
     signal,
     headers: {
+      ...(token && scopeHeaders(path, sessionStorage.getItem("workspaceId"))),
       ...(token && { Authorization: `Bearer ${token}` }),
       ...(body !== undefined && { "Content-Type": "application/json" }),
     },
@@ -15,6 +17,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
   });
   const data = await response.json().catch(() => null);
   if (response.status === 401 && token && sessionStorage.getItem("token") === token) {
+    sessionStorage.removeItem("workspaceId");
     sessionStorage.removeItem("token");
     sessionStorage.removeItem("user");
     window.dispatchEvent(new Event("velocity:signout"));

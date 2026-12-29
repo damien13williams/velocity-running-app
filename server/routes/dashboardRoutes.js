@@ -2,7 +2,7 @@ const express = require("express");
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 const Team = require("../models/Team");
-const { teamScope, athleteTeam, personalAssignments } = require("../services/teamAccess");
+const { teamRole, currentRoster, teamScope, athleteTeam, personalAssignments } = require("../services/teamAccess");
 const Workout = require("../models/Workout");
 const Assignment = require("../models/WorkoutAssignment");
 
@@ -23,10 +23,15 @@ async function dashboard(req, res) {
   }
 
   const teams = await Team.find(teamScope(req.user))
-    .select(coach ? "name athletes trainingGroups" : "name coach athletes trainingGroups")
+    .select(coach ? "workspace name athletes trainingGroups" : "workspace name coach athletes trainingGroups")
     .populate(coach ? "athletes" : "coach", "firstName lastName role")
     .sort({ name: 1 })
     .lean();
+
+  if (req.workspace) await Promise.all(teams.map(async (team) => {
+    await currentRoster(team);
+    team.workspaceRole = teamRole(team, req.user);
+  }));
 
   if (teamId && !teams.some((team) => String(team._id) === teamId.toLowerCase())) {
     return res.status(404).json({ message: "Team not found." });
@@ -66,11 +71,11 @@ async function dashboard(req, res) {
   ]);
   const membership = teams.map((team) => {
     const { _id, name, coach, memberCount, trainingGroups } = athleteTeam(team, req.user._id);
-    return { _id, name, coach, memberCount, group: trainingGroups[0]?.name };
+    return { _id, name, coach, workspace: team.workspace, workspaceRole: team.workspaceRole, memberCount, group: trainingGroups[0]?.name };
   });
   const targets = await Target.find({ team: { $in: teams.map(({ _id }) => _id) },
     athlete: req.user._id, week: scheduledDate, distanceKm: { $ne: null } }).select("team week athlete distanceKm").lean();
-  return res.json({ teams: membership, assignments: personalAssignments(assignments, teams), targets });
+  return res.json({ teams: membership, assignments: personalAssignments(assignments, teams, req.workspace), targets });
 }
 
 for (const role of ["athlete", "coach"]) {

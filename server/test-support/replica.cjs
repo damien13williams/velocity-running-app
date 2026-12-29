@@ -5,6 +5,7 @@ const { once } = require("node:events");
 const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
+process.env.NODE_ENV = "test";
 const app = require("../app");
 const User = require("../models/User");
 const Team = require("../models/Team");
@@ -32,9 +33,11 @@ after(async () => {
   }
 });
 
-async function request(user, method, path, expected, body) {
+async function request(user, method, path, expected, body, workspace) {
   const headers = { "content-type": "application/json" };
-  if (user) headers.authorization = "Bearer " + jwt.sign({ userId: user.id }, process.env.JWT_SECRET);
+  if (workspace) headers["x-workspace-id"] = workspace;
+  if (user) headers.authorization = "Bearer " + (typeof user === "string" ? user :
+    jwt.sign({ userId: user.id, version: user.sessionVersion ?? 0 }, process.env.JWT_SECRET, { expiresIn: "1h" }));
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
     method,
     headers,
@@ -48,14 +51,14 @@ async function request(user, method, path, expected, body) {
     return;
   }
   const data = await response.json();
-  assert.equal(response.status, expected, `${method} ${path}: ${response.status} ${data.message || ""}`);
+  assert.ok([expected].flat().includes(response.status), `${method} ${path}: ${response.status} ${data.message || ""}`);
   return data;
 }
 
 async function fixture(prefix) {
   const [coach, otherCoach, athlete, peer] = await User.create(
     ["coach", "coach", "athlete", "athlete"].map((role, index) => ({
-      firstName: prefix, lastName: String(index), role,
+      verifiedAt: new Date(), firstName: prefix, lastName: String(index), role,
       email: `${prefix}${index}@example.invalid`, password: "unused",
     }))
   );

@@ -3,6 +3,7 @@ const { planFields } = require("../services/trainingPlan");
 
 const schema = new mongoose.Schema({
   ...planFields,
+  workspace: { type: mongoose.Schema.Types.ObjectId, ref: "Workspace", index: true },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   tags: [{ type: String, maxlength: 40 }],
   archived: { type: Boolean, default: false },

@@ -1,6 +1,7 @@
+import { selectedWorkspace, readOnlyTeam } from "../workspaceScope";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useMatch, Navigate, NavLink, Outlet, useOutletContext } from "react-router-dom";
-import { useResource } from "../api";
+import { api, useResource } from "../api";
 
 export function Feedback({ loading, error, reload }) {
   if (loading) return <p role="status" className="my-4 text-slate-500">Loading…</p>;
@@ -31,7 +32,36 @@ export function Session() {
 
   if (!active) return <Navigate to="/login" replace />;
   if (!session.data && (!session.previousData || session.error)) return <div className="p-6"><Feedback {...session} /></div>;
-  return <Outlet context={(session.data || session.previousData).user} />;
+  const user = (session.data || session.previousData).user;
+  return user.role === "admin" ? <Outlet context={user} /> : <Membership user={user} />;
+}
+
+async function loadMemberships(path, options) {
+  const result = await api(path, options);
+  const selected = sessionStorage.getItem("workspaceId");
+  const spaces = result.workspaces;
+  const active = selectedWorkspace(spaces, selected);
+  if (!options.signal.aborted) {
+    if (active) sessionStorage.setItem("workspaceId", active._id);
+    else if (!selectedMode()) sessionStorage.removeItem("workspaceId");
+  }
+  return { spaces, active };
+}
+
+function selectedMode() {
+  return sessionStorage.getItem("workspaceId") === "personal" ? "personal" : null;
+}
+
+function Membership({ user }) {
+  const resource = useResource("/users/workspaces", loadMemberships);
+  const { spaces, active } = resource.data || {};
+  const location = useLocation();
+
+  if (!spaces) return <div className="p-6"><Feedback {...resource} /></div>;
+  if (spaces.length && !active && selectedMode() !== "personal" && location.pathname !== "/workspaces") {
+    return <Navigate replace to="/workspaces" />;
+  }
+  return <Outlet key={active?._id || "choose"} context={{ ...user, spaces, workspace: active }} />;
 }
 
 export function RoleRoute({ roles }) {
@@ -44,7 +74,13 @@ export function RoleRoute({ roles }) {
 
 export function SignOut() {
   return (
-    <button type="button" onClick={() => {
+    <button type="button" onClick={async () => {
+      try {
+        await api("/users/logout", { method: "POST" });
+      } catch {
+        // Always end the local session, even when the server is unavailable.
+      }
+      sessionStorage.removeItem("workspaceId");
       sessionStorage.removeItem("token");
       sessionStorage.removeItem("user");
       window.dispatchEvent(new Event("velocity:signout"));
@@ -67,7 +103,8 @@ export function Workspace() {
   const location = useLocation();
   const coach = user.role === "coach";
   const admin = user.role === "admin";
-  const roster = useResource(admin ? null : "/teams/my-teams");
+
+  const roster = useResource(!user.workspace ? null : "/teams/my-teams");
   useEffect(() => {
     const refresh = () => roster.reload();
     window.addEventListener("velocity:teams", refresh);
@@ -77,10 +114,13 @@ export function Workspace() {
   const requested = useMatch("/teams/:teamId/athletes/:athleteId")?.params.teamId ||
     new URLSearchParams(location.search).get("team");
   const active = teams.find(t => t._id === requested);
+  const grant = user.workspace?.teams?.find(item => item.team === requested);
+  const assistant = readOnlyTeam(user.workspace, active) || grant?.role === "assistant";
+  const role = active?.workspaceRole || user.workspace?.role || user.role;
   const query = active ? `?team=${active._id}` : "";
   const links = admin ? [["/admin/users", "Teams", "Users"]] : [
     ["/dashboard", "Overview", coach ? "Overview" : "Today"],
-    [coach ? "/planner" : "/training", "Plan", coach ? "Training planner" : "Plan"],
+    ...(assistant ? [] : [[coach ? "/planner" : "/training", "Plan", coach ? "Training planner" : "Plan"]]),
     ...(coach ? [["/workouts", "Workouts", "Workouts"]] : []),
     ["/teams", "Teams", "Teams"],
     ["/profile", "Profile", "Profile"],
@@ -89,7 +129,7 @@ export function Workspace() {
     <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-4">Skip to content</a>
     <aside className="rail flex items-center justify-between px-4 py-2 lg:fixed lg:inset-y-0 lg:w-60 lg:flex-col lg:items-stretch lg:overflow-auto lg:px-5 lg:py-7">
       <img src="/velocity-logo-dark.svg" alt="Velocity Training" className="w-32 lg:mb-10 lg:w-44" />
-      <p className="mb-3 hidden text-xs font-semibold uppercase tracking-widest text-slate-300 lg:block">{user.role} workspace</p>
+      <p className="mb-3 hidden text-xs font-semibold uppercase tracking-widest text-slate-300 lg:block">{role} workspace</p>
       {active && <Link to={"/teams"+query} className="mb-5 hidden rounded-xl bg-white/10 p-3 text-sm font-bold text-white lg:block">{active.name}</Link>}
       <nav aria-label="Workspace" className="rail fixed inset-x-0 bottom-0 z-30 flex p-1 pb-[max(.25rem,env(safe-area-inset-bottom))] lg:static lg:block lg:space-y-2 lg:p-0">
         {links.map(([path,icon,title]) => <NavLink key={path} to={path + query}
@@ -100,12 +140,19 @@ export function Workspace() {
       </nav>
       <div className="lg:mt-auto lg:border-t lg:border-white/15 lg:pt-5">
         <p className="hidden break-words font-semibold text-white lg:block">{user.firstName} {user.lastName}</p>
-        <p className="mb-4 hidden text-xs capitalize lg:block">{user.role}</p>
+        <p className="mb-4 hidden text-xs capitalize lg:block">{role}</p>
         <SignOut />
       </div>
     </aside>
     <main id="content" className="team-surface min-w-0 pb-24 lg:ml-60 lg:pb-8">
-      <Outlet context={user} />
+      {!admin && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-sm sm:px-8">
+        <span className="font-semibold">{user.workspace && user.workspace.name + " · "}{role}{assistant && " · Read only"}</span>
+        <Link className="py-2 font-semibold text-emerald-700" to="/workspaces">Workspaces & invitations</Link>
+      </div>}
+      {requested && !active && user.workspace ? roster.loading || roster.error ? <Feedback {...roster} /> :
+        <p role="alert" className="p-6">This team is unavailable in this workspace. <Link className="underline" to="/teams">View teams</Link></p>
+        : assistant && location.pathname.replace(/\/$/, "").toLowerCase() === "/planner" ? <Navigate replace to={"/dashboard" + query} />
+        : <Outlet context={{ ...user, assistant }} />}
     </main>
   </div>;
 }

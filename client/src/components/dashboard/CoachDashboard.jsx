@@ -56,13 +56,13 @@ function Attention({ entries, dates, unit }) {
   </Panel>;
 }
 
-function TeamToday({ sessions, teams, unit, today, teamId }) {
+function TeamToday({ assistant, sessions, teams, unit, today, teamId }) {
   const upcoming = groupEntries(sessions.filter((entry) => isActive(entry) && getDay(entry) >= today && entry.workout.type === "race"));
   const todaySessions = groupEntries(within(sessions, today, today).filter(isActive));
   const next = groupEntries(sessions.filter((entry) => isActive(entry) && getDay(entry) > today)).at(0);
   const byId = new Map(teams.map((team) => [team._id, team]));
   return <Panel title="Today's team training" subtitle={formatDate(today)}
-    aside={<Link className={buttonClass} to={`/planner?${new URLSearchParams({ date: today, create: "1", ...(teamId && { team: teamId }) })}`}>Create workout</Link>}>
+    aside={!assistant && <Link className={buttonClass} to={`/planner?${new URLSearchParams({ date: today, create: "1", ...(teamId && { team: teamId }) })}`}>Create workout</Link>}>
     {!todaySessions.length && <Empty>No assigned team workouts today.</Empty>}
     <div className="space-y-3">{todaySessions.map(({ workout, entries }) => {
       const stats = summaries(entries);
@@ -163,7 +163,7 @@ function Distribution({ people, teams, period, unit }) {
   </Panel>;
 }
 
-export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
+export function CoachDashboard({ assistant, data, dates, unit, calendar, teamId }) {
   const [weeks, setWeeks] = useState(1);
   const [athleteId, setAthleteId] = useState("");
   const entries = coachEntries(data);
@@ -182,8 +182,9 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
   const range = weeks === 1 ? "This week" : `Last ${weeks} weeks, including this week`;
   return <>
     <nav aria-label="Coach shortcuts" className="flex flex-wrap gap-2">
+      {!assistant && <>
       <Link to={`/planner${selected ? `?team=${selected}` : ""}`} className={primaryClass}>Open planner →</Link>
-      <Link to={`/planner?${new URLSearchParams({ templates: "1", ...(selected && { team: selected }) })}`} className={buttonClass}>Workout templates</Link>
+      <Link to={`/planner?${new URLSearchParams({ templates: "1", ...(selected && { team: selected }) })}`} className={buttonClass}>Workout templates</Link></>}
       <a href="#feedback" className={buttonClass}>Review submissions</a>
       <a href="#schedule" className={buttonClass}>Training calendar</a>
     </nav>
@@ -215,14 +216,14 @@ export function CoachDashboard({ data, dates, unit, calendar, teamId }) {
     {calendar}
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <Attention entries={entries} dates={dates} unit={unit} />
-      <TeamToday sessions={entries} teams={teams} unit={unit} today={dates.today} teamId={selected} />
+      <TeamToday assistant={assistant} sessions={entries} teams={teams} unit={unit} today={dates.today} teamId={selected} />
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <Trends entries={entries} monday={dates.monday} unit={unit} coach />
       <Distribution key={weeks} people={people} teams={teams} period={period} unit={unit} />
     </div>
     <Panel title="Weekly mileage targets" subtitle="Coach-set targets for the current week"
-      aside={<Link className={linkClass} to={`/planner${selected ? `?team=${selected}` : ""}`}>Open planner</Link>}>
+      aside={!assistant && <Link className={linkClass} to={`/planner${selected ? `?team=${selected}` : ""}`}>Open planner</Link>}>
       {!(data.targets || []).some((target) => target.week.slice(0, 10) === dates.monday) &&
         <Empty>No coach-defined targets for this week.</Empty>}
       <ul className="divide-y divide-slate-100">{(data.targets || []).filter((target) => target.week.slice(0, 10) === dates.monday)

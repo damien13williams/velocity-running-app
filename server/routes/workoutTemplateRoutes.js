@@ -1,4 +1,6 @@
 const express = require("express");
+const Team = require("../models/Team");
+const { teamScope } = require("../services/teamAccess");
 const Template = require("../models/WorkoutTemplate");
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
@@ -6,7 +8,13 @@ const { validId, validatePlan } = require("../services/trainingPlan");
 
 const router = express.Router();
 router.use(protect, authorizeRoles("coach"));
-const scope = (req) => ({ owner: req.user._id, archived: { $ne: true } });
+router.use((req, res, next) => {
+  if (req.workspace && !req.user.memberships.some((m) => ["owner", "coach"].includes(m.role))) {
+    return res.status(403).json({ message: "Templates require coaching access." });
+  }
+  next();
+});
+const scope = (req) => ({ owner: req.user._id, workspace: req.workspace?._id ?? null, archived: { $ne: true } });
 
 function validate(body) {
   const plan = validatePlan(body);
@@ -25,7 +33,10 @@ router.get("/", async (req, res) => {
 router.post("/", async (req, res) => {
   const { error, fields } = validate(req.body ?? {});
   if (error) return res.status(400).json({ message: error });
-  const template = await Template.create({ ...fields, owner: req.user._id });
+  if (!req.workspace && !(await Team.find(teamScope(req.user)).select("_id").lean()).length) {
+    return res.status(403).json({ message: "Select a workspace." });
+  }
+  const template = await Template.create({ ...fields, owner: req.user._id, workspace: req.workspace?._id ?? null });
   return res.status(201).json({ template });
 });
 router.patch("/:id", async (req, res) => {

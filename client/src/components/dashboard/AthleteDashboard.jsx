@@ -105,7 +105,7 @@ export function AthleteDashboard({ data, dates, unit, calendar, teamId }) {
       <a className={buttonClass} href="#schedule">View schedule</a>
       <Link className={buttonClass} to={plan}>Assigned workouts</Link>
       <a className={buttonClass} href="#training-log">Training history</a>
-      <Link className={buttonClass} to="/teams">Join a team</Link>
+      <Link className={buttonClass} to="/workspaces">Accept invitation</Link>
     </nav>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <Stat title="Completed workouts" value={`${weekly.completed} / ${weekly.scheduled}`} caption="This week, excluding rest days" />

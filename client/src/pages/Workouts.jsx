@@ -159,8 +159,9 @@ function SaveFeedback({ feedback, busy }) {
 }
 
 function TeamWorkouts({ team, workoutId, review, submission, date, clearLink }) {
+  const readOnly = team.workspaceRole === "assistant";
   const resource = useResource(`/workouts/team/${team._id}`);
-  const [editor, setEditor] = useState(date ? "new" : null);
+  const [editor, setEditor] = useState(!readOnly && date ? "new" : null);
   const { save, busy, feedback } = useSave(resource.reload);
   const workouts = resource.data?.workouts ?? [];
   const visibleWorkouts = workoutId ? workouts.filter((workout) => workout._id === workoutId) : workouts;
@@ -168,10 +169,10 @@ function TeamWorkouts({ team, workoutId, review, submission, date, clearLink }) 
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-lg font-bold">{team.name}</h2>
-        <button type="button" className={button} disabled={busy}
-          onClick={() => setEditor("new")}>Create workout</button>
+        {!readOnly && <button type="button" className={button} disabled={busy}
+          onClick={() => setEditor("new")}>Create workout</button>}
       </div>
-      {!team.athletes.some((athlete) => athlete.role === "athlete") &&
+      {!readOnly && !team.athletes.some((athlete) => athlete.role === "athlete") &&
         <p className="mb-4 text-sm text-slate-500">Invite athletes from <Link to="/teams" className={action}>Teams</Link> to start assigning workouts.</p>}
       {workoutId && <button type="button" className={action} onClick={clearLink}>Show all team workouts</button>}
       <Feedback {...resource} />
@@ -184,7 +185,7 @@ function TeamWorkouts({ team, workoutId, review, submission, date, clearLink }) 
           <section key={workout._id} className={`${card} space-y-4`}>
             <WorkoutSummary workout={workout} />
             {workout.archived && <p className="text-sm font-semibold text-slate-500">Archived</p>}
-            <div className="flex flex-wrap gap-4 text-sm">
+            {!readOnly && <div className="flex flex-wrap gap-4 text-sm">
               <button className={action} disabled={busy || workout.assignments.some((item) => item.status !== "assigned")} onClick={() => setEditor(`edit-${workout._id}`)}>Edit workout</button>
               {!workout.archived && <button className={action} disabled={busy}
                 onClick={() => setEditor(`assign-${workout._id}`)}>Assign athletes</button>}
@@ -194,7 +195,7 @@ function TeamWorkouts({ team, workoutId, review, submission, date, clearLink }) 
                     workout.archived ? "Workout restored." : "Workout archived.", () => setEditor(null));
                 }
               }}>{workout.archived ? "Restore" : "Archive"}</button>
-            </div>
+            </div>}
             {editor === `edit-${workout._id}` && <WorkoutForm workout={workout} busy={busy} close={() => setEditor(null)}
               save={(...args) => save(...args, () => setEditor(null))} />}
             {editor === `assign-${workout._id}` && (

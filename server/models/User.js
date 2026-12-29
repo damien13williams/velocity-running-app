@@ -22,7 +22,15 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    pendingSignup: { type: Boolean, select: false },
+    verifiedAt: { type: Date, default: null, select: false },
+    sessionVersion: { type: Number, default: 0, select: false },
+    verificationTokenHash: { type: String, select: false, index: true, sparse: true },
+    verificationExpiresAt: { type: Date, select: false },
+    resetTokenHash: { type: String, select: false, index: true, sparse: true },
+    resetExpiresAt: { type: Date, select: false },
     password: {
+      select: false,
       type: String,
       required: true,
     },

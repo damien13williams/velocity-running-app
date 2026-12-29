@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, useSearchParams, useParams } from "react-router-dom";
+import { useOutletContext, Link, useSearchParams, useParams } from "react-router-dom";
 import { api, useResource } from "../api";
 import { Feedback } from "../components/Workspace";
 import { dayKey, formatDate, formatElapsedTime, label, weekDays } from "../training";
@@ -216,6 +216,7 @@ function Notes({ path, onDenied }) {
 }
 
 function ProfileContent({ path, detail }) {
+  const user = useOutletContext();
   const [params] = useSearchParams();
   const activeTeam = params.get("team");
   const resource = useResource(path);
@@ -271,7 +272,7 @@ function ProfileContent({ path, detail }) {
           </div>)}
         </section>
       </div>
-      {detail && <Notes path={path + "/notes"} onDenied={resource.reload} />}
+      {detail && !user.assistant && team?.workspaceRole !== "assistant" && <Notes path={path + "/notes"} onDenied={resource.reload} />}
       <Feedback {...training} />
       {(assignments || training.data) && <History assignments={assignments || training.data.assignments.filter(a => !activeTeam || a.workout.team?._id === activeTeam)} />}
     </>}

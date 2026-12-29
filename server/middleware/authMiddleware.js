@@ -1,43 +1,27 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const workspaceScope = require("./workspaceScope");
 
-const protect = async (req, res, next) => {
+async function authenticate(req, res, next) {
+  const deny = () => res.status(401).json({ message: "Sign in again to continue." });
+  const match = /^Bearer (\S+)$/.exec(req.headers.authorization || "");
+  if (!match) return deny();
+  let claims;
   try {
-    // 1. Get the Authorization header
-    const authHeader = req.headers.authorization;
-
-    // 2. Check whether a Bearer token was provided
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({
-        message: "Not authorized. No token provided.",
-      });
-    }
-
-    // 3. Extract the token
-    const token = authHeader.split(" ")[1];
-
-    // 4. Verify the token using our JWT secret
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    // 5. Find the user in MongoDB
-    const user = await User.findById(decoded.userId).select("firstName lastName email role");
-
-    if (!user) {
-      return res.status(401).json({
-        message: "User no longer exists.",
-      });
-    }
-
-    // 6. Attach the authenticated user to the request
-    req.user = user;
-
-    // 7. Continue to the next middleware or controller
-    next();
-  } catch (error) {
-    return res.status(401).json({
-      message: "Not authorized. Invalid or expired token.",
-    });
+    claims = jwt.verify(match[1], process.env.JWT_SECRET, { algorithms: ["HS256"], maxAge: "1h" });
+  } catch {
+    return deny();
   }
-};
+  if (!Number.isInteger(claims.exp) || !Number.isInteger(claims.version) ||
+      typeof claims.userId !== "string" || !/^[0-9a-f]{24}$/i.test(claims.userId)) return deny();
+  const user = await User.findById(claims.userId)
+    .select("firstName lastName email role +verifiedAt +sessionVersion");
+  if (!user?.verifiedAt || user.sessionVersion !== claims.version) return deny();
+  req.user = { _id: user._id, firstName: user.firstName, lastName: user.lastName,
+    email: user.email, role: user.role };
+  req.sessionVersion = claims.version;
+  return next();
+}
 
-module.exports = protect;
+module.exports = (req, res, next) => authenticate(req, res, () => workspaceScope(req, res, next));
+module.exports.authenticate = authenticate;

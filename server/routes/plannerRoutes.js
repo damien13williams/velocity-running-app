@@ -107,7 +107,7 @@ router.post("/duplicate-week", async (req, res) => {
 
 router.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
-  if (error.status === 409) return res.status(409).json({ message: error.message });
+  if ([404, 409].includes(error.status)) return res.status(error.status).json({ message: error.message });
   console.error("Planner request failed", error.name);
   return res.status(500).json({ message: "Could not save planning changes." });
 });

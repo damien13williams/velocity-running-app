@@ -63,7 +63,7 @@ async function ownedWorkout(req, res) {
     res.status(404).json({ message: "Workout not found" });
     return null;
   }
-  const team = await ownedTeam(req, res, String(workout.team));
+  const team = await ownedTeam(req, res, String(workout.team), false, "Workout not found");
   return team ? { workout, team } : null;
 }
 
@@ -161,7 +161,7 @@ const submitWorkout = async (req, res) => {
 const getTeamWorkouts = async (req, res) => {
   try {
     const { teamId } = req.params;
-    if (!(await ownedTeam(req, res, teamId))) return;
+    if (!(await ownedTeam(req, res, teamId, true))) return;
 
     const workouts = await Workout.find({ team: teamId }).select(workoutFields)
       .sort({ scheduledDate: -1 })
@@ -214,7 +214,7 @@ const getMyWorkouts = async (req, res) => {
       })
       .lean();
 
-    const results = personalAssignments(assignments, teams)
+    const results = personalAssignments(assignments, teams, req.workspace)
       .sort((a, b) => {
         const time = (workout) => workout.scheduledTime || ({ am: "00:00", pm: "12:00" })[workout.session] || "24:00";
         return a.workout.scheduledDate.toISOString().slice(0, 10).localeCompare(b.workout.scheduledDate.toISOString().slice(0, 10)) ||
@@ -238,7 +238,7 @@ async function updateOverrides(req, res) {
   if (!validId(id) || !updates) return res.status(400).json({ message: "Invalid assignment overrides." });
   const entry = await WorkoutAssignment.findById(id).populate("workout");
   if (!entry?.workout) return res.status(404).json({ message: "Assignment not found." });
-  const team = await ownedTeam(req, res, String(entry.workout.team));
+  const team = await ownedTeam(req, res, String(entry.workout.team), false, "Assignment not found.");
   if (!team) return;
   if (!onRoster(team, entry.athlete)) {
     return res.status(404).json({ message: "Athlete is no longer on this team." });

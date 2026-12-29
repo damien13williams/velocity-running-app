@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const teamSchema = new mongoose.Schema(
   {
+    workspace: { type: mongoose.Schema.Types.ObjectId, ref: "Workspace", index: true },
     name: {
       type: String,
       required: true,

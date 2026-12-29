@@ -59,7 +59,7 @@ function Signup() {
         return;
       }
 
-      navigate("/login", { replace: true });
+      navigate("/verify", { replace: true });
     } catch {
       setMessage("Could not connect to server");
     } finally {
@@ -113,6 +113,7 @@ function Signup() {
           onChange={handleChange}
         />
 
+        <p className="text-sm text-slate-600">Use at least 12 characters, up to 72 bytes. Invited assistants should select Coach.</p>
         <div>
           <label htmlFor="role" className="mb-2 block text-sm font-semibold text-slate-700">
             Account type
@@ -171,6 +172,7 @@ function FormField({ label, name, value, onChange, type = "text" }) {
         autoComplete={type === "password" ? "new-password" : name === "email" ? "email" : name === "firstName" ? "given-name" : "family-name"}
         id={name}
         name={name}
+        minLength={type === "password" ? 12 : undefined}
         type={type}
         value={value}
         onChange={onChange}

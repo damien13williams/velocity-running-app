@@ -9,6 +9,7 @@ import { Calendar, Header, Skeleton, buttonClass } from "../components/dashboard
 import { coachEntries, compareWorkouts, dashboardDates, dashboardPath, moveDay } from "../components/dashboard/metrics";
 
 function DashboardCalendar({ data, dates, unit, role, teamId }) {
+  const assistant = useOutletContext().assistant;
   const [monday, setMonday] = useState(dates.monday);
   const end = moveDay(monday, 6);
   const coach = role === "coach";
@@ -23,7 +24,7 @@ function DashboardCalendar({ data, dates, unit, role, teamId }) {
     <Feedback {...resource} />
     <Calendar entries={entries} monday={monday} setMonday={setMonday} today={dates.today}
       coach={coach} unit={unit} teams={teams} targets={shown?.targets.filter(t => !teamId || t.team === teamId)} status={!shown ? resource.error ? "Schedule unavailable" : "Loading…" : undefined}
-      createLink={coach && teams.length ? (day) =>
+      createLink={!assistant && coach && teams.length ? (day) =>
         `/planner?${new URLSearchParams({ date: day, create: "1", ...(selected && { team: selected }) })}` : undefined} />
   </div>;
 }
@@ -65,6 +66,6 @@ export default function Dashboard() {
     {resource.loading && <Skeleton />}
     <Feedback error={resource.error} reload={resource.reload} />
     {resource.error && teamId && <button type="button" className={buttonClass} onClick={() => setTeamId("")}>Show all teams</button>}
-    {props && (coach ? <CoachDashboard {...props} teamId={teamId} /> : <AthleteDashboard teamId={teamId} {...props} />)}
+    {props && (coach ? <CoachDashboard assistant={user.assistant} {...props} teamId={teamId} /> : <AthleteDashboard teamId={teamId} {...props} />)}
   </div>;
 }

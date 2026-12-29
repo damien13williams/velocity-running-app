@@ -30,7 +30,7 @@ test("self profiles allow names only and cannot change account identity or privi
       { _id: peer.id }, { firstName: " " }, { lastName: "x".repeat(61) }]) {
       await patch(owner, "/profile", { firstName: "Attempt", ...fields }, 400);
     }
-    const unchanged = await User.findById(owner.id);
+    const unchanged = await User.findById(owner.id).select("+password");
     for (const field of ["email", "password", "role", "firstName"]) assert.equal(unchanged[field], owner[field]);
     const names = { firstName: "Ada", lastName: "Lane" };
     const { profile } = await patch(owner, "/profile", names);

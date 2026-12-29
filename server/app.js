@@ -7,7 +7,22 @@ const workoutRoutes = require("./routes/workoutRoutes");
 
 const app = express();
 
-// Middleware
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+app.get("/health/live", (req, res) => res.sendStatus(200));
+app.get("/health/ready", async (req, res) => {
+  const connection = require("mongoose").connection;
+  if (connection.readyState !== 1) return res.sendStatus(503);
+  try {
+    const hello = await connection.db.admin().command({ hello: 1 }, { timeoutMS: 2500 });
+    return res.sendStatus(hello.setName && hello.isWritablePrimary ? 200 : 503);
+  } catch {
+    return res.sendStatus(503);
+  }
+});
 app.use(cors(require("./config/cors")()));
 app.use(express.json());
 
@@ -31,5 +46,12 @@ app.use("/api/dashboard", require("./routes/dashboardRoutes"));
 
 app.use("/api/planner", require("./routes/plannerRoutes"));
 app.use("/api/workout-templates", require("./routes/workoutTemplateRoutes"));
+
+// Parser errors may contain credentials or token-bearing input.
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = [400, 413, 415].includes(error.status) ? error.status : 500;
+  res.status(status).json({ message: status === 500 ? "Request failed." : "Invalid request." });
+});
 
 module.exports = app;

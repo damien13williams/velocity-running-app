@@ -39,7 +39,7 @@ function Login() {
 
       // Save authentication information for this browser tab
       sessionStorage.setItem("token", data.token);
-      sessionStorage.setItem("user", JSON.stringify(data.user));
+      sessionStorage.removeItem("workspaceId");
 
       // Redirect based on role
       navigate(data.user.role === "admin" ? "/admin/users" : "/dashboard", { replace: true });
@@ -67,6 +67,10 @@ function Login() {
         <button type="submit" disabled={loading} className="rounded-lg bg-slate-950 py-3 text-base text-white hover:bg-slate-800">
           {loading ? "Signing in…" : "Sign In"}
         </button>
+        <div className="flex flex-wrap justify-between gap-3 text-emerald-700">
+          <Link to="/forgot-password">Forgot password?</Link>
+          <Link to="/verify">Verify email</Link>
+        </div>
         <p className="text-center font-normal text-slate-600">
           Don’t have an account? <Link className="font-semibold text-emerald-700 hover:underline" to="/signup">Create account</Link>
         </p>
