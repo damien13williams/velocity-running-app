@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, useResource } from "../api";
 import { Feedback } from "../components/Workspace";
+import SmartPicker from "../components/SmartPicker";
+import { initials } from "../components/pickerOptions";
 import { dayKey, formatDate, label, workoutTypes } from "../training";
 import { buttonClass, Empty, Panel, Skeleton } from "../components/dashboard/DashboardUI";
 import { assignedGroups, compareWorkouts, dashboardPath, moveDay, within } from "../components/dashboard/metrics";
@@ -127,16 +129,12 @@ export default function TrainingPlanner() {
           <span className="shrink-0 text-emerald-800">{filtersOpen ? "Hide filters" : "Team & filters"} {filtersOpen ? "−" : "+"}</span>
         </button>
         <div id="schedule-filters" className={`${filtersOpen ? "grid" : "hidden"} gap-2 sm:grid sm:grid-cols-3 2xl:grid-cols-6`}>
-          <Field title="Team"><select className={control} value={team._id} onChange={(event) => {
-            setParams({ team: event.target.value }); setGroup(""); setAthlete("");
-          }}>{teams.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select></Field>
-          <Field title="Training group"><select className={control} value={group} onChange={(event) => { setGroup(event.target.value); setAthlete(""); }}>
-            <option value="">All groups</option>{(team.trainingGroups || []).map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
-          </select></Field>
-          <Field title="Athlete"><select className={control} value={athlete} onChange={(event) => setAthlete(event.target.value)}>
-            <option value="">All athletes</option>{team.athletes.filter((item) => item.role === "athlete" && (!groupMembers || groupMembers.includes(item._id)))
-              .map((item) => <option key={item._id} value={item._id}>{athleteName(item)}</option>)}
-          </select></Field>
+          <SmartPicker label="Team" align="left" value={team._id} options={teams.map(item => ({ value: item._id, label: item.name }))}
+            onChange={value => { setParams({ team: value }); setGroup(""); setAthlete(""); }} />
+          <SmartPicker label="Training group" align="left" value={group} options={[{ value: "", label: "All groups" }, ...(team.trainingGroups || []).map(item => ({ value: item._id, label: item.name }))]}
+            onChange={value => { setGroup(value); setAthlete(""); }} />
+          <SmartPicker label="Athlete" value={athlete} options={[{ value: "", label: "All athletes" }, ...team.athletes.filter(item => item.role === "athlete" && (!groupMembers || groupMembers.includes(item._id))).map(item => ({ value: item._id, label: athleteName(item), initials: initials(athleteName(item)) }))]}
+            onChange={setAthlete} />
           <Field title="Workout type"><select className={control} value={type} onChange={(event) => setType(event.target.value)}>
             <option value="">All types</option>{workoutTypes.map((item) => <option key={item} value={item}>{label(item)}</option>)}
           </select></Field>

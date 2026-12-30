@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import SmartPicker from "../components/SmartPicker";
+import { initials } from "../components/pickerOptions";
 import { currentUserId, demoUsers, resetDemo, selectUser } from "./adapter.js";
 
 function restart() {
@@ -17,30 +19,27 @@ export default function DemoBar() {
       window.removeEventListener("velocity:profile", reload);
     };
   }, []);
-  return <section aria-label="Synthetic demo controls"
-    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 lg:flex lg:gap-x-5 bg-[#c6f45a] px-4 py-3 text-[#142132] sm:px-8">
-    <div className="col-span-2 grow">
-      <p className="text-xs font-extrabold uppercase tracking-widest">Demo · Synthetic data</p>
-      <p className="text-xs">Changes stay in this tab. Use fictional details only.</p>
+  const options = people.map(person => {
+    const [detail, badge] = person.label.split(" · ");
+    const label = `${person.firstName} ${person.lastName}`;
+    return { value: person._id, label, detail, badge, initials: initials(label) };
+  });
+  return <section aria-label="Synthetic demo controls" className="demo-control-bar">
+    <div className="demo-control-label">
+      <div className="demo-live-mark" aria-hidden="true"><span /></div>
+      <div><p className="demo-control-title">Velocity sandbox <span className="demo-badge">Demo</span></p>
+        <p className="demo-control-note">Fictional data · Changes stay in this tab</p></div>
     </div>
-    <label className="flex min-w-0 flex-auto items-center gap-2 text-sm font-semibold">
-      <span className="sr-only sm:not-sr-only sm:shrink-0">View as</span>
-      <select className="min-w-0 flex-1 rounded-lg border border-[#142132] bg-white p-2 text-base"
-        value={currentUserId()} onChange={event => {
-          selectUser(event.target.value);
-          restart();
-        }}>
-        {people.map(person => <option key={person._id} value={person._id}>
-          {person.firstName} {person.lastName} · {person.label}
-        </option>)}
-      </select>
-    </label>
-    <button aria-label="Reset demo" className="min-h-10 rounded-lg bg-[#142132] px-3 text-sm font-bold text-white"
+    <SmartPicker label="View as" options={options} value={currentUserId()} className="demo-person-picker" onChange={value => {
+      selectUser(value);
+      restart();
+    }} />
+    <button aria-label="Reset demo" className="demo-reset"
       onClick={() => {
         if (!window.confirm("Reset all demo changes in this tab?")) return;
         resetDemo();
         sessionStorage.removeItem("vt-demo-distance");
         restart();
-      }}>Reset<span className="hidden sm:inline"> demo</span></button>
+      }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11a9 9 0 1 1 2.8 7M3 4v7h7" /></svg><span>Reset<span className="hidden sm:inline"> demo</span></span></button>
   </section>;
 }

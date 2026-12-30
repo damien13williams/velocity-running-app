@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, useResource } from "../api";
 import { Feedback } from "../components/Workspace";
+import SmartPicker from "../components/SmartPicker";
 import { workoutTypes, personalizedWorkout, formatDate, miles, kmPerMile, label, durationParts, durationSeconds as toSeconds, formatElapsedTime } from "../training";
 
 import { primaryClass, panelClass } from "../components/dashboard/DashboardUI";
@@ -246,11 +247,8 @@ export function CoachWorkouts() {
       {resource.data && !team && <p>Create a team from <Link to="/teams" className={action}>Teams</Link> to assign workouts.</p>}
       {team && <>
         <div className="max-w-md">
-          <Field title="Team">
-            <select className={input} value={team._id} onChange={(event) => setParams({ team: event.target.value, ...(params.has("date") && { date: params.get("date") }) })}>
-              {teams.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
-            </select>
-          </Field>
+          <SmartPicker label="Team" align="left" value={team._id} options={teams.map(item => ({ value: item._id, label: item.name }))}
+            onChange={value => setParams({ team: value, ...(params.has("date") && { date: params.get("date") }) })} />
         </div>
         <TeamWorkouts key={`${team._id}:${params.get("workout") || ""}:${params.get("date") || ""}`} team={team}
           workoutId={params.get("workout")} review={params.has("review")} submission={params.get("submission")}

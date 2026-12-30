@@ -3,6 +3,7 @@ import { personalizedWorkout } from "../training";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import { useResource } from "../api";
 import { Feedback } from "../components/Workspace";
+import SmartPicker from "../components/SmartPicker";
 import { AthleteDashboard } from "../components/dashboard/AthleteDashboard";
 import { CoachDashboard } from "../components/dashboard/CoachDashboard";
 import { Calendar, Header, Skeleton, buttonClass } from "../components/dashboard/DashboardUI";
@@ -52,12 +53,9 @@ export default function Dashboard() {
 
   return <div className="mx-auto max-w-screen-2xl space-y-5 px-4 py-6 text-slate-900 sm:px-6 lg:px-8">
     <Header user={user} dates={dates}>
-      {knownTeams.length > 0 && <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs font-semibold text-slate-700">
-        Team<select className={buttonClass} value={teamId} disabled={!knownTeams.length} onChange={(event) => setTeamId(event.target.value)}>
-          <option value="">All teams</option>
-          {knownTeams.map((team) => <option key={team._id} value={team._id}>{team.name}</option>)}
-        </select>
-      </label>}
+      {knownTeams.length > 0 && <SmartPicker label="Team" className="dashboard-team-picker" value={teamId}
+        options={[{ value: "", label: "All teams", detail: "Combined overview" }, ...knownTeams.map(team => ({ value: team._id, label: team.name, detail: "Training team" }))]}
+        onChange={setTeamId} />}
       <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs font-semibold text-slate-700">
         Distance<select className={buttonClass} value={unit} onChange={(event) => {
           setUnit(event.target.value);
