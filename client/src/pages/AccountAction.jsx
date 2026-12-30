@@ -44,9 +44,9 @@ export default function AccountAction({ action }) {
     }
   }
 
-  return <AuthLayout title={titles[action]} intro="Test environment. Codes are available through the test mailbox only.">
+  return <AuthLayout title={titles[action]} intro="Check your email for your account verification or recovery code.">
     {done ? <p role="status">{verify ? "Email verified. Sign in to continue." : reset ? "Password changed. Sign in again." :
-      "If this account is eligible, a code will be available in the test mailbox."}</p> :
+      "If this account is eligible, check your email for a code."}</p> :
       <form className="grid gap-4 text-sm font-semibold" onSubmit={submit}>
         {verify || reset ? <label>{verify ? "Verification code" : "Reset code"}
           <input name="token" required autoComplete="one-time-code" className={input} /></label> :

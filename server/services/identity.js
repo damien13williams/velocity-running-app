@@ -32,31 +32,9 @@ function requireMail(req, res, next) {
   next();
 }
 
-// One local process only. Share counters across instances before scaling.
-const counters = new Map();
-function exceeded(key, limit) {
-  const now = Date.now();
-  let entry = counters.get(key);
-  if (!entry || entry.until <= now) {
-    if (counters.size >= 10000) {
-      for (const [k, v] of counters) if (v.until <= now) counters.delete(k);
-      if (counters.size >= 10000) return true;
-    }
-    entry = { count: 0, until: now + 900000 };
-    counters.set(key, entry);
-  }
-  return ++entry.count > limit;
-}
+// Mongo-backed admission is shared across replicas; no process-local fallback.
 function throttle(action, limit) {
-  return (req, res, next) => {
-    const email = address(req.body?.email);
-    const subject = req.user?._id.toString() || (action === "login" ? req.ip + ":" + email : email);
-    if (exceeded(action + ":ip:" + req.ip, 100) ||
-        (subject && limit && exceeded(action + ":subject:" + digest(subject), limit))) {
-      return res.status(429).json({ message: "Too many requests. Try again later." });
-    }
-    next();
-  };
+  return require("./rateLimit").rateLimiter(action, limit, { normalizeAddress: address, validToken: tokenOK });
 }
 
 module.exports = { digest, code, tokenOK, nameOK, address, audit, invalid, fields, requireMail, throttle };

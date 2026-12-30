@@ -1,6 +1,7 @@
 const Team = require("../models/Team");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
+const { pilotEnabled } = require("../config/pilot");
 const { teamScope, teamRole, currentRoster, athleteTeam, lockTeam } = require("../services/teamAccess");
 
 // Keep the legacy unique index populated. Join codes cannot grant membership.
@@ -104,7 +105,7 @@ const getTeamById = async (req, res) => {
     if (!team) return res.status(404).json({ message: "Team not found" });
 
     const role = teamRole(team, req.user);
-    if (!role && (req.workspace || team.workspace)) return res.status(404).json({ message: "Team not found" });
+    if (!role && (pilotEnabled() || req.workspace || team.workspace)) return res.status(404).json({ message: "Team not found" });
     if (!role) return res.status(403).json({ message: "You do not have permission to view this team" });
     await currentRoster(team);
     team.workspaceRole = role;

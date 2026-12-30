@@ -7,7 +7,7 @@ const { authenticate } = protect;
 const roles = require("../middleware/roleMiddleware");
 const { fields, throttle, requireMail } = require("../services/identity");
 
-router.post("/register", throttle("register", 5), fields("firstName", "lastName", "email", "password", "role"),
+router.post("/register", throttle("register", 5), fields("firstName", "lastName", "email", "password", "role", "enrollmentToken"),
   requireMail, users.registerUser);
 router.post("/verify", throttle("verify"), fields("token", "password"), users.verify);
 router.post("/resend-verification", throttle("resend", 5), fields("email"), requireMail, users.requestCode("verify"));

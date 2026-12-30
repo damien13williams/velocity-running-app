@@ -7,6 +7,7 @@ const Membership = require("../models/Membership");
 const Invitation = require("../models/Invitation");
 const { nameOK, audit, invalid } = require("../services/identity");
 const { pending, roles: grantRoles } = require("../services/roster");
+const { pilotEnabled } = require("../config/pilot");
 const deny = res => res.status(403).json({ message: "Workspace owner access required." });
 
 function ownerOnly(req, res, next) {
@@ -27,6 +28,7 @@ async function ensureWorkspace(user, name, session) {
 }
 
 async function createWorkspace(req, res) {
+  if (pilotEnabled()) return res.status(403).json({ message: "Workspace creation requires pilot enrollment." });
   if (!nameOK(req.body.name, 120)) return invalid(res);
   const workspace = await mongoose.connection.transaction(async session => {
     // Serialize concurrent owner requests without allowing multiple workspaces.

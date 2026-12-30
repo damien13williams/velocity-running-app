@@ -70,4 +70,4 @@ async function fixture(prefix) {
   return { coach, otherCoach, athlete, peer, team, plan };
 }
 
-module.exports = { request, fixture };
+module.exports = { request, fixture, getTestMongoUri: () => replica.getUri("team_access") };

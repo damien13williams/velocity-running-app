@@ -12,6 +12,7 @@ function Signup() {
     email: "",
     password: "",
     confirmPassword: "",
+    enrollmentToken: "",
     role: "athlete",
   });
 
@@ -39,7 +40,7 @@ function Signup() {
     setLoading(true);
 
     try {
-      const { firstName, lastName, email, password, role } = formData;
+      const { firstName, lastName, email, password, role, enrollmentToken } = formData;
 
       const response = await fetch(
         `${apiUrl}/users/register`,
@@ -48,7 +49,7 @@ function Signup() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ firstName, lastName, email, password, role }),
+          body: JSON.stringify({ firstName, lastName, email, password, role, ...(enrollmentToken.trim() && { enrollmentToken: enrollmentToken.trim() }) }),
         }
       );
 
@@ -68,7 +69,7 @@ function Signup() {
   };
 
   return (
-    <AuthLayout title="Create your account" intro="Join Velocity as an athlete or coach.">
+    <AuthLayout title="Create your account" intro="Join Velocity as an invited athlete or coach.">
       <form
         onSubmit={handleSubmit}
         className="space-y-4"
@@ -112,6 +113,13 @@ function Signup() {
           value={formData.confirmPassword}
           onChange={handleChange}
         />
+
+        <div>
+          <label htmlFor="enrollmentToken" className="mb-2 block text-sm font-semibold text-slate-700">Pilot access or team invitation code</label>
+          <input id="enrollmentToken" name="enrollmentToken" type="password" autoComplete="off" value={formData.enrollmentToken}
+            onChange={handleChange} className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-base" />
+          <p className="mt-1 text-xs text-slate-600">Required in the secure pilot. Use the code sent specifically to your email.</p>
+        </div>
 
         <p className="text-sm text-slate-600">Use at least 12 characters, up to 72 bytes. Invited assistants should select Coach.</p>
         <div>

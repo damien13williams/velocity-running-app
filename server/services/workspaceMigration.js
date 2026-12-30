@@ -30,23 +30,33 @@ async function migrate({ apply = false } = {}) {
   return mongoose.connection.transaction(async (session) => {
     const teams = await Team.find({ workspace: null }).session(session).lean();
     const templates = await Template.find({ workspace: null }).session(session).lean();
-    const owners = new Set([...teams.map((t) => String(t.coach)), ...templates.map((t) => String(t.owner))]);
-    const athletes = new Set(teams.flatMap((t) => t.athletes.map(String)));
     const problems = [];
+    // Inspect stored BSON before querying by ID. Casting strings can mask
+    // malformed ownership and cause updateMany to silently match zero rows.
+    const isId = value => value instanceof mongoose.Types.ObjectId;
+    const ids = values => Array.isArray(values) && values.every(isId);
+    const ownerIds = [...teams.map(t => t.coach), ...templates.map(t => t.owner)];
+    const owners = new Set(ownerIds.filter(isId).map(String));
+    if (!ownerIds.every(isId)) problems.push("Missing or invalid coach");
+    const validRosters = teams.filter(t => ids(t.athletes) && (t.trainingGroups === undefined ||
+      (Array.isArray(t.trainingGroups) && t.trainingGroups.every(g => ids(g?.athletes)))));
+    if (validRosters.length !== teams.length) problems.push("Ambiguous roster");
+    const athletes = new Set(validRosters.flatMap((t) => t.athletes.map(String)));
     const count = (Model, query) => Model.countDocuments(query).session(session);
     if (await count(User, { _id: { $in: [...owners] }, role: "coach" }) !== owners.size) problems.push("Missing or invalid coach");
     if (await count(User, { _id: { $in: [...athletes] }, role: "athlete" }) !== athletes.size) problems.push("Missing or invalid athlete");
     if (await count(Workspace, { owner: { $in: [...owners] } })) problems.push("Existing workspace ownership");
     if (await count(Membership, { team: { $in: teams.map((t) => t._id) } })) problems.push("Existing team membership");
-    for (const team of teams) {
+    for (const team of validRosters) {
       const roster = new Set(team.athletes.map(String));
       const groups = (team.trainingGroups || []).flatMap((g) => g.athletes.map(String));
       if (roster.size !== team.athletes.length || groups.length !== new Set(groups).size ||
           groups.some((id) => !roster.has(id))) problems.push("Ambiguous roster");
     }
     const report = { teams: teams.length, templates: templates.length, workspaces: owners.size, problems };
-    if (apply !== true || !owners.size) return report;
+    if (apply !== true) return report;
     if (problems.length) throw new Error("Resolve ambiguous legacy data before migration.");
+    if (!owners.size) return report;
     const workspaces = [];
     for (const owner of owners) {
       const [workspace] = await Workspace.create([{ owner, name: "Training workspace" }], { session });

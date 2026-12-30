@@ -6,6 +6,9 @@ const teamRoutes = require("./routes/teamRoutes");
 const workoutRoutes = require("./routes/workoutRoutes");
 
 const app = express();
+const { isHosted, pilotEnabled, trustedProxies } = require("./config/pilot");
+const { readyForPilot } = require("./services/pilotReadiness");
+app.set("trust proxy", trustedProxies());
 
 app.disable("x-powered-by");
 app.use((req, res, next) => {
@@ -18,10 +21,16 @@ app.get("/health/ready", async (req, res) => {
   if (connection.readyState !== 1) return res.sendStatus(503);
   try {
     const hello = await connection.db.admin().command({ hello: 1 }, { timeoutMS: 2500 });
-    return res.sendStatus(hello.setName && hello.isWritablePrimary ? 200 : 503);
+    if (!hello.setName || !hello.isWritablePrimary) return res.sendStatus(503);
+    if (pilotEnabled() && !(await readyForPilot())) return res.sendStatus(503);
+    return res.sendStatus(200);
   } catch {
     return res.sendStatus(503);
   }
+});
+app.use("/api", (req, res, next) => {
+  if (isHosted() && !req.secure) return res.status(403).json({ message: "HTTPS required." });
+  next();
 });
 app.use(cors(require("./config/cors")()));
 app.use(express.json());

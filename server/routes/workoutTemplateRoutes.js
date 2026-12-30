@@ -5,10 +5,12 @@ const Template = require("../models/WorkoutTemplate");
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 const { validId, validatePlan } = require("../services/trainingPlan");
+const { pilotEnabled } = require("../config/pilot");
 
 const router = express.Router();
 router.use(protect, authorizeRoles("coach"));
 router.use((req, res, next) => {
+  if (pilotEnabled() && !req.workspace) return res.status(403).json({ message: "Select a workspace." });
   if (req.workspace && !req.user.memberships.some((m) => ["owner", "coach"].includes(m.role))) {
     return res.status(403).json({ message: "Templates require coaching access." });
   }

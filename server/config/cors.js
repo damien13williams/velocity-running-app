@@ -6,7 +6,7 @@ module.exports = function corsOptions(env = process.env) {
   const origins = configured.split(",").map(value => value.trim()).filter(Boolean);
   for (const origin of origins) {
     const url = new URL(origin);
-    if (url.origin !== origin || !(url.protocol === "https:" || (local && url.protocol === "http:"))) {
+    if (origin.includes("*") || url.origin !== origin || !(url.protocol === "https:" || (local && url.protocol === "http:"))) {
       throw new Error("CORS_ORIGINS requires exact web origins and HTTPS outside development");
     }
   }

@@ -1,6 +1,7 @@
 const Workspace = require("../models/Workspace");
 const Membership = require("../models/Membership");
 const { validId } = require("../services/trainingPlan");
+const { pilotEnabled } = require("../config/pilot");
 
 module.exports = async function workspaceScope(req, res, next) {
   const id = req.headers["x-workspace-id"];
@@ -16,7 +17,7 @@ module.exports = async function workspaceScope(req, res, next) {
     if (m.role === "owner") return !m.team && workspace.owner.equals(user._id);
     return m.team && ["coach", "assistant"].includes(m.role);
   });
-  if (!memberships?.length) return res.status(403).json({ message: "Workspace access denied." });
+  if (!memberships?.length) return pilotEnabled() ? res.status(404).json({ message: "Workspace not found." }) : res.status(403).json({ message: "Workspace access denied." });
   // Request-local policy metadata must never serialize with the public profile.
   Object.defineProperties(user, {
     workspaceId: { value: workspace._id, configurable: true },

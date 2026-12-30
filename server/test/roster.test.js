@@ -212,3 +212,24 @@ test("audit failure rolls back both head assignment and staff promotion", async 
   }
   assert.deepEqual(await read(), before);
 });
+
+test("concurrent assignment and athlete removal preserve the roster boundary", async () => {
+  const { owner, athlete, team, path, call, read } = await setup("AssignmentRemoval");
+  const { revision } = await read();
+  const plan = { title: "Concurrent synthetic plan", teamId: team.id, scheduledDate: "2026-12-15", wholeTeam: true };
+  const [assigned, removed] = await Promise.all([
+    call(owner, "POST", "/workouts", [201, 400, 409], plan),
+    call(owner, "POST", path, 200, { action: "remove", userId: athlete.id, revision }),
+  ]);
+  assert.ok(removed.message);
+  assert.equal((await Team.findById(team.id)).athletes.length, 0);
+  const roster = await read();
+  assert.ok(!roster.members.some(member => member._id === athlete.id));
+  await call(owner, "POST", "/workouts", 400, plan);
+  if (assigned.assignments?.length) {
+    assert.equal(assigned.assignments.length, 1);
+    await call(athlete, "PATCH", "/workouts/assignments/" + assigned.assignments[0]._id, 403, {
+      status: "completed", actualDistanceKm: 5, durationSeconds: 1500, rpe: 5,
+    });
+  }
+});

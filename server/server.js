@@ -2,7 +2,9 @@ const path = require("node:path");
 
 require("dotenv").config({ path: path.join(__dirname, ".env"), quiet: true });
 
-const app = require("./app");
+const { validateHosted, pilotEnabled, listenHost } = require("./config/pilot");
+const { readyForPilot } = require("./services/pilotReadiness");
+const mail = require("./services/mail");
 const connectDB = require("./config/db");
 
 const PORT = process.env.PORT || 5009;
@@ -14,9 +16,24 @@ async function start() {
     return;
   }
 
+  let app;
+  try {
+    validateHosted();
+    if (pilotEnabled() && !mail.available()) throw new Error("Pilot mail delivery is unavailable.");
+    app = require("./app");
+  } catch {
+    console.error("Velocity pilot configuration is incomplete. Check the deployment checklist.");
+    process.exitCode = 1;
+    return;
+  }
   await connectDB();
-
-  const server = app.listen(PORT);
+  if (pilotEnabled() && !(await readyForPilot())) {
+    console.error("Velocity pilot database readiness or migration check failed.");
+    await require("mongoose").disconnect();
+    process.exitCode = 1;
+    return;
+  }
+  const server = app.listen(PORT, listenHost());
   server.on("listening", () => {
     console.log(`Velocity server running on port ${PORT}`);
   });

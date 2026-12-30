@@ -1,6 +1,7 @@
 const Membership = require("../models/Membership");
 const Team = require("../models/Team");
 const { validId } = require("./trainingPlan");
+const { pilotEnabled } = require("../config/pilot");
 
 // Accept both populated documents and ObjectIds, never absent references.
 function sameId(left, right) {
@@ -11,6 +12,7 @@ const onRoster = (team, athleteId) => team.athletes.some((person) => sameId(pers
 
 function teamRole(team, user) {
   if (!team.workspace && !user.workspaceId) {
+    if (pilotEnabled()) return null;
     if (user.role === "coach" && sameId(team.coach, user._id)) return "coach";
     if (user.role === "athlete" && onRoster(team, user._id)) return "athlete";
     return null;
@@ -24,6 +26,7 @@ function teamRole(team, user) {
 
 function teamScope(user, write = false) {
   if (!user.workspaceId) {
+    if (pilotEnabled()) return { $and: [{ _id: { $in: [] } }] };
     if (user.role === "coach") return { workspace: null, coach: user._id };
     if (user.role === "athlete") return { workspace: null, athletes: user._id };
     return { $and: [{ _id: { $in: [] } }] };
@@ -61,7 +64,7 @@ async function ownedTeam(req, res, teamId, readOnly = false, message = "Team not
   }
   const role = teamRole(team, req.user);
   if (!["owner", "coach"].includes(role) && !(readOnly && role === "assistant")) {
-    if (req.workspace || team.workspace) res.status(404).json({ message });
+    if (pilotEnabled() || req.workspace || team.workspace) res.status(404).json({ message });
     else res.status(403).json({ message: "Access denied" });
     return null;
   }

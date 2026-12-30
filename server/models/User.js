@@ -23,6 +23,10 @@ const userSchema = new mongoose.Schema(
     },
 
     pendingSignup: { type: Boolean, select: false },
+    pilotEnrollment: { type: new mongoose.Schema({
+      kind: { type: String, enum: ["invitation", "bootstrap"], required: true },
+      reference: { type: mongoose.Schema.Types.ObjectId, required: true },
+    }, { _id: false }), select: false },
     verifiedAt: { type: Date, default: null, select: false },
     sessionVersion: { type: Number, default: 0, select: false },
     verificationTokenHash: { type: String, select: false, index: true, sparse: true },
