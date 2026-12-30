@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo --config vite.demo.config.js",
     "lint": "eslint .",
-    "test": "node ../scripts/run-tests.mjs test/metrics.test.js test/workspaceScope.test.js test/demo.test.js test/pickerOptions.test.js",
+    "test": "node ../scripts/run-tests.mjs test/metrics.test.js test/workspaceScope.test.js test/demo.test.js test/pickerOptions.test.js test/gpx.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.4",
+    "saxes": "6.0.0",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {

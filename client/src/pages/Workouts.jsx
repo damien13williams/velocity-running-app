@@ -1,3 +1,4 @@
+import Preview from "../activity/Preview";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, useResource } from "../api";
@@ -289,6 +290,7 @@ function SubmissionForm({ assignment, close, save, busy }) {
     }}>
       <fieldset disabled={busy} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0 sm:col-span-2"><Preview plan={personalizedWorkout(assignment).plannedDistanceKm} /></div>
           <Field title="Status">
             <select value={status} onChange={(event) => setStatus(event.target.value)} className={input}>
               <option value="completed">Completed</option>
