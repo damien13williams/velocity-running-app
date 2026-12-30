@@ -22,6 +22,8 @@ jobs:
       (github.event_name == 'push' && github.event.created && !github.event.deleted && github.ref_name == format('splitline-demo-reviewed-{0}', github.sha))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      TZ: America/Chicago
     permissions:
       contents: read
     steps:
@@ -33,6 +35,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse refs/remotes/origin/feature/splitline-demo)" = "$GITHUB_SHA"
+          test "$(git rev-parse refs/remotes/origin/Develop)" = "$GITHUB_SHA"
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             test "$GITHUB_REF_NAME" = "splitline-demo-reviewed-$GITHUB_SHA"
           fi
@@ -40,12 +43,16 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node scripts/check-public-files.mjs
+      - run: npm ci --prefix server
       - run: npm ci --prefix client
+      - run: npm test --prefix server
       - run: npm test --prefix client
       - run: npm run lint --prefix client
       - run: npm run build --prefix client
       - run: npm run build:demo --prefix client
       - run: node scripts/check-client-builds.mjs
+      - run: npm audit --prefix server --audit-level=high
+      - run: npm audit --prefix client --audit-level=high
       - name: Check demo base and network restrictions
         run: |
           grep -Fq '/velocity-running-app/assets/' client/dist-demo/index.html
@@ -60,11 +67,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recheck exact current Develop and reviewed demo head
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code origin refs/heads/Develop | cut -f1)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code origin refs/heads/feature/splitline-demo | cut -f1)" = "$GITHUB_SHA"
       - id: publish
         uses: actions/deploy-pages@v4

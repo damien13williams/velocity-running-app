@@ -6,10 +6,14 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      demo_ready: ${{ steps.demo_head.outputs.ready }}
     env:
       TZ: America/Chicago
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -28,3 +32,58 @@ jobs:
       - run: node scripts/check-client-builds.mjs
       - run: npm audit --prefix server --audit-level=high
       - run: npm audit --prefix client --audit-level=high
+      - name: Check current Develop head for synthetic publication
+        id: demo_head
+        if: github.event_name == 'push' && github.ref == 'refs/heads/Develop' && !github.event.deleted
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          current="$(git ls-remote --exit-code origin refs/heads/Develop | cut -f1)"
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "A newer Develop head exists; this verified run will not publish."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          grep -Fq '/velocity-running-app/assets/' client/dist-demo/index.html
+          grep -Fq "connect-src 'none'" client/dist-demo/index.html
+          grep -Fq "form-action 'none'" client/dist-demo/index.html
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.demo_head.outputs.ready == 'true'
+        with:
+          path: client/dist-demo
+
+  publish-demo:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/Develop' && !github.event.deleted && needs.verify.outputs.demo_ready == 'true'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recheck current Develop immediately before deployment
+        id: deploy_head
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          current="$(git ls-remote --exit-code origin refs/heads/Develop | cut -f1)"
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "Develop advanced while this deployment was queued; skip stale publication."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - id: publish
+        if: steps.deploy_head.outputs.ready == 'true'
+        uses: actions/deploy-pages@v4
