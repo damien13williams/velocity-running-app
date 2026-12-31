@@ -1,6 +1,7 @@
 import { SaxesParser } from "saxes";
 
 import { maxBytes } from "./limits.js";
+import { relativeRouteOutline } from "./routeOutline.js";
 function check(ok) {
   if (!ok) throw new Error("Unsupported GPX");
 }
@@ -17,7 +18,7 @@ function distance(a, b) {
 }
 
 // Narrow GPX subset. Only one track, with a UTC timestamp for every point.
-export function summarize(bytes) {
+export function summarize(bytes, { includeOutline = false } = {}) {
   check(bytes.byteLength > 0 && bytes.byteLength <= maxBytes);
   const xml = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   check(!/<!DOCTYPE|<!ENTITY/i.test(xml));
@@ -25,6 +26,7 @@ export function summarize(bytes) {
   const stack = [];
   let ns, tracks = 0, samples = 0, nodes = 0, segment = 0;
   let point, previous, start, end, km = 0, timestamp = "";
+  let trace = includeOutline ? [] : null;
   parser.on("doctype", () => check(false));
   parser.on("processinginstruction", () => check(false));
   parser.on("cdata", () => check(false));
@@ -44,6 +46,7 @@ export function summarize(bytes) {
       check(parent === "trk");
       previous = null;
       segment = 0;
+      if (trace) { if (trace.length === 40) trace = null; else trace.push([]); }
     }
     if (name === "trkpt") {
       check(parent === "trkseg" && ++samples <= 25000);
@@ -78,6 +81,7 @@ export function summarize(bytes) {
     if (name === "trkpt") {
       check(point.timed);
       if (previous) km += distance(previous, point);
+      if (trace) trace.at(-1).push({ lat: point.lat, lon: point.lon });
       previous = point;
       point = null;
     }
@@ -85,5 +89,6 @@ export function summarize(bytes) {
   });
   parser.write(xml).close();
   check(samples >= 2 && km > 0 && km <= 500 && end - start >= 1000);
-  return { km, elapsed: Math.round((end - start) / 1000) };
+  const outline = trace ? relativeRouteOutline(trace) : null;
+  return { km, elapsed: Math.round((end - start) / 1000), ...(outline ? { outline } : {}) };
 }

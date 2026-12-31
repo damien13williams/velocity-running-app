@@ -1,4 +1,5 @@
 import { maxBytes } from "./limits.js";
+import { createFitRouteCollector } from "./fitRouteCollector.js";
 
 // Original, bounded reader of the publicly documented FIT binary format.
 // Garmin FIT protocol: https://developer.garmin.com/fit/protocol/
@@ -41,7 +42,7 @@ function lapSummary(fields) {
   return { km, elapsed: Math.round(elapsed), timer: Math.round(timer), ...(avgHr === undefined ? {} : { avgHr }) };
 }
 
-export function summarizeFit(input) {
+export function summarizeFit(input, { includeOutline = false } = {}) {
   check(input instanceof ArrayBuffer || ArrayBuffer.isView(input));
   const bytes = input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   check(bytes.length >= 14 && bytes.length <= maxBytes);
@@ -57,6 +58,7 @@ export function summarizeFit(input) {
   const defs = new Array(16);
   let fileType, fileCount = 0, session, activityCount = 0, numSessions, lapCount = 0;
   const laps = [];
+  const route = includeOutline ? createFitRouteCollector() : null;
   const take = n => { check(Number.isSafeInteger(n) && n >= 0 && pos + n <= end); const start = pos; pos += n; return start; };
   const byte = () => bytes[take(1)];
   while (pos < end) {
@@ -92,6 +94,7 @@ export function summarizeFit(input) {
       const { id, size, type } = fields[i], start = take(size);
       // Only establish that the stream has a full timestamp; do not retain it.
       if (id === 253 && size === 4 && type === 6 && view.getUint32(start, little) !== 4294967295) hasTimestamp = true;
+      if (route && global === 20 && (id === 0 || id === 1) && size === 4 && type === 5) values[`route${id}`] = view.getInt32(start, little);
       const expected = summaryFields[global]?.[id];
       if (expected) {
         check(expected[0] === size && expected[1] === type);
@@ -99,6 +102,7 @@ export function summarizeFit(input) {
       }
     }
     take(developerBytes);
+    if (route && global === 20) route.feed(values.route0, values.route1);
     if (global === messages.file) { check(++fileCount === 1); fileType = values[0]; }
     if (global === messages.session) { check(!session); session = values; }
     if (global === messages.activity) { check(++activityCount === 1); numSessions = values[1]; }
@@ -119,5 +123,7 @@ export function summarizeFit(input) {
   if (ascent !== undefined) result.ascent = ascent;
   // Optional lap summaries only when all are valid and the session count agrees.
   if (lapCount && (session[26] === undefined || session[26] === lapCount) && laps.every(Boolean)) result.laps = laps;
+  const outline = route?.result();
+  if (outline) result.outline = outline;
   return result;
 }

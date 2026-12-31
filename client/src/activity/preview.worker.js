@@ -4,12 +4,13 @@ import { maxBytes } from "./limits";
 
 globalThis.onmessage = async ({ data }) => {
   try {
-    if (!(data instanceof Blob) || data.size > maxBytes) throw new Error();
-    const bytes = await data.arrayBuffer();
+    const { file, includeOutline = false } = data || {};
+    if (!(file instanceof Blob) || file.size > maxBytes || typeof includeOutline !== "boolean") throw new Error();
+    const bytes = await file.arrayBuffer();
     // The UI accepts only the two known extensions; signature checks in each parser are authoritative.
-    if (typeof data.name !== "string") throw new Error();
-    if (/\.fit$/i.test(data.name)) globalThis.postMessage(summarizeFit(bytes));
-    else if (/\.gpx$/i.test(data.name)) globalThis.postMessage(summarize(bytes));
+    if (typeof file.name !== "string") throw new Error();
+    if (/\.fit$/i.test(file.name)) globalThis.postMessage(summarizeFit(bytes, { includeOutline }));
+    else if (/\.gpx$/i.test(file.name)) globalThis.postMessage(summarize(bytes, { includeOutline }));
     else throw new Error();
   } catch {
     globalThis.postMessage(null);

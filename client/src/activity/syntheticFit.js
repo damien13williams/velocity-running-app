@@ -1,7 +1,7 @@
 import { fitCrc } from "./fit.js";
 // Fictional 5 km run, no GPS, names, device identifiers or real athlete data.
 // Byte helpers are intentionally exported for synthetic parser tests only.
-export function syntheticFit({ fileType = 4, sport = 1, elapsed = 1500000, timer = 1470000, distance = 500000, hr = 162, maxHr = 177, cadence = 88, ascent = 42, sessions = 1, lapCount = 5, bigEndian = false, headerSize = 14, developer = false, compressed = false, duplicateSession = false } = {}) {
+export function syntheticFit({ fileType = 4, sport = 1, elapsed = 1500000, timer = 1470000, distance = 500000, hr = 162, maxHr = 177, cadence = 88, ascent = 42, sessions = 1, lapCount = 5, bigEndian = false, headerSize = 14, developer = false, compressed = false, gps = false, duplicateSession = false } = {}) {
   const order = !bigEndian;
   const data = [];
   function number(n, size, little = order) {
@@ -26,6 +26,11 @@ export function syntheticFit({ fileType = 4, sport = 1, elapsed = 1500000, timer
     def(3, 20, [[253, 4, 134], [3, 1, 2]]);
     mesg(3, [[1000000000, 4], [150, 1]]);
     mesg(3, [[151, 1]], true);
+  }
+  if (gps) {
+    // Imaginary geometry near the equator, not an actual route.
+    def(5, 20, [[0, 4, 133], [1, 4, 133]]);
+    for (const [lat, lon] of [[0, 0], [0, 150000], [100000, 180000], [180000, 70000], [100000, 0]]) mesg(5, [[lat, 4], [lon, 4]]);
   }
   const sessionFields = [[5, 1, 0], [7, 4, 134], [8, 4, 134], [9, 4, 134], [16, 1, 2], [17, 1, 2], [18, 1, 2], [22, 2, 132], [26, 2, 132]];
   def(1, 18, sessionFields, developer);

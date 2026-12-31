@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { kmPerMile, formatElapsedTime } from "../training";
 import { maxBytes } from "./limits";
 import { syntheticFit } from "./syntheticFit";
+import RouteOutline from "./RouteOutline.jsx";
 
 const demo = import.meta.env.MODE === "demo";
 const invalid = "Cannot preview this file. Choose one recorded GPX track or FIT running activity, up to 4 MiB and under 24 hours.";
@@ -11,6 +12,7 @@ const previewButton = "rounded-lg border border-slate-400 bg-white px-3 py-2 fon
 
 export default function Preview({ plan, canApply = false, onApply }) {
   const [consent, setConsent] = useState(false);
+  const [showOutline, setShowOutline] = useState(false);
   const [result, setResult] = useState(null);
   const [copied, setCopied] = useState("");
   const stop = useRef(null);
@@ -37,7 +39,7 @@ export default function Preview({ plan, canApply = false, onApply }) {
       }
       worker.onmessage = event => finish(event.data);
       worker.onerror = () => finish(null);
-      worker.postMessage(file);
+      worker.postMessage({ file, includeOutline: showOutline });
     } catch {
       stop.current?.();
       setResult(invalid);
@@ -51,11 +53,18 @@ export default function Preview({ plan, canApply = false, onApply }) {
       stop.current?.();
       setResult(null);
       setCopied("");
+      setShowOutline(false);
       setConsent(event.target.checked);
     }} /> Allow local analysis of {demo ? "fictional activity data" : "my activity and optional location or heart-rate data"}</label>
+    {consent && <label className="block"><input type="checkbox" checked={showOutline} onChange={event => {
+      stop.current?.();
+      setResult(null);
+      setCopied("");
+      setShowOutline(event.target.checked);
+    }} /> Show a private route outline (optional; relative shape only)</label>}
     {consent && (demo ? <div className="flex flex-wrap gap-3"><button type="button" className={previewButton} onClick={() => preview(new File([
       '<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="0" lon="0.045"><time>2026-01-01T00:25:00Z</time></trkpt></trkseg></trk></gpx>'
-    ], "synthetic.gpx"))}>Preview fictional GPX run</button><button type="button" className={previewButton} onClick={() => preview(new File([syntheticFit()], "synthetic.fit"))}>Preview fictional FIT run</button></div> :
+    ], "synthetic.gpx"))}>Preview fictional GPX run</button><button type="button" className={previewButton} onClick={() => preview(new File([syntheticFit({ gps: true })], "synthetic.fit"))}>Preview fictional FIT run</button></div> :
       <input type="file" aria-label="Choose GPX or FIT activity" accept=".gpx,.fit" className="block w-full min-w-0" onChange={event => {
         const file = event.target.files[0];
         event.target.value = "";
@@ -80,6 +89,7 @@ export default function Preview({ plan, canApply = false, onApply }) {
           {!canApply && <p className="text-xs text-slate-600">Set workout status to Completed to copy the activity summary.</p>}
           {copied && <p role="status" className="text-sm font-semibold text-emerald-800">{copied}</p>}
         </div>}
+        {showOutline && <RouteOutline outline={result.outline} />}
         <p className="rounded-lg border-l-4 border-lime-700 bg-lime-50 p-3 text-sm font-semibold text-slate-800">{plan > 0 ? `Plan ${miles(plan)} mi · ${miles(Math.abs(result.km - plan))} mi ${result.km >= plan ? "over" : "under"} plan` : "No planned distance"}</p>
       </section>}</div>
   </div>;
