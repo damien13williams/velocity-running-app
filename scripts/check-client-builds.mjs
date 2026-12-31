@@ -15,6 +15,8 @@ assert(!/vt-demo-|Cedar Ridge Track Club|Reset demo/.test(production), "Demo lea
 assert(demo.includes("vt-demo-") && demo.includes("Cedar Ridge Track Club"), "Missing synthetic fixture");
 assert(!/fetch\(|XMLHttpRequest|localhost:5009|Bearer |\/users\/(login|register|reset-password)/.test(demo),
   "Network client or identity endpoint in synthetic build");
+assert(!production.includes("Central Park progression") && !production.includes("Preview fictional mapped GPX run"), "Map demo leaked into production");
+assert(demo.includes("Central Park progression") && demo.includes("OpenStreetMap contributors"), "Missing offline map fixture/attribution");
 assert(html.includes("connect-src 'none'") && html.includes("form-action 'none'"), "Missing network policy");
 assert(html.includes('/velocity-running-app/assets/'), "Incorrect Pages base");
 console.log("Verified separate production and synthetic bundles.");

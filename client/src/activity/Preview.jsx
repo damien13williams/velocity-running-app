@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { kmPerMile, formatElapsedTime } from "../training";
 import { maxBytes } from "./limits";
 import { syntheticFit } from "./syntheticFit";
 import RouteOutline from "./RouteOutline.jsx";
 
 const demo = import.meta.env.MODE === "demo";
+const DemoRouteMap = demo ? lazy(() => import("../demo/map/DemoRouteMap.jsx")) : null;
 const invalid = "Cannot preview this file. Choose one recorded GPX track or FIT running activity, up to 4 MiB and under 24 hours.";
 const miles = km => (km / kmPerMile).toFixed(2);
 const pace = (seconds, km) => km >= 0.01 ? `${formatElapsedTime(Math.round(seconds / (km / kmPerMile)))}/mi` : "—";
@@ -13,14 +14,16 @@ const previewButton = "rounded-lg border border-slate-400 bg-white px-3 py-2 fon
 export default function Preview({ plan, canApply = false, onApply }) {
   const [consent, setConsent] = useState(false);
   const [showOutline, setShowOutline] = useState(false);
+  const [mappedSample, setMappedSample] = useState(false);
   const [result, setResult] = useState(null);
   const [copied, setCopied] = useState("");
   const stop = useRef(null);
   useEffect(() => () => stop.current?.(), []);
 
-  function preview(file) {
+  function preview(file, mapped = false) {
     stop.current?.();
     setCopied("");
+    setMappedSample(demo && mapped && showOutline);
     if (!consent || !file?.size || file.size > maxBytes || !/\.(gpx|fit)$/i.test(file.name)) return setResult(invalid);
     setResult("Reading activity…");
     try {
@@ -54,6 +57,7 @@ export default function Preview({ plan, canApply = false, onApply }) {
       setResult(null);
       setCopied("");
       setShowOutline(false);
+      setMappedSample(false);
       setConsent(event.target.checked);
     }} /> Allow local analysis of {demo ? "fictional activity data" : "my activity and optional location or heart-rate data"}</label>
     {consent && <label className="block"><input type="checkbox" checked={showOutline} onChange={event => {
@@ -61,6 +65,7 @@ export default function Preview({ plan, canApply = false, onApply }) {
       setResult(null);
       setCopied("");
       setShowOutline(event.target.checked);
+      setMappedSample(false);
     }} /> Show a private route outline (optional; relative shape only)</label>}
     {consent && (demo ? <div className="flex flex-wrap gap-3"><button type="button" className={previewButton} onClick={() => preview(new File([
       '<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="0" lon="0.045"><time>2026-01-01T00:25:00Z</time></trkpt></trkseg></trk></gpx>'
@@ -70,6 +75,7 @@ export default function Preview({ plan, canApply = false, onApply }) {
         event.target.value = "";
         preview(file);
       }} />)}
+    {demo && consent && showOutline && <Suspense fallback={<p>Loading fictional map…</p>}><DemoRouteMap show={mappedSample && typeof result === "object" && !!result?.outline} onPreview={preview} buttonClass={previewButton} /></Suspense>}
     <div role="status" className="tabular-nums">{typeof result === "string" ? result : result &&
       <section aria-label="Local activity results" className="space-y-3 rounded-xl border border-slate-300 bg-white p-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Device-only activity summary</p>
@@ -89,7 +95,7 @@ export default function Preview({ plan, canApply = false, onApply }) {
           {!canApply && <p className="text-xs text-slate-600">Set workout status to Completed to copy the activity summary.</p>}
           {copied && <p role="status" className="text-sm font-semibold text-emerald-800">{copied}</p>}
         </div>}
-        {showOutline && <RouteOutline outline={result.outline} />}
+        {showOutline && !mappedSample && <RouteOutline outline={result.outline} />}
         <p className="rounded-lg border-l-4 border-lime-700 bg-lime-50 p-3 text-sm font-semibold text-slate-800">{plan > 0 ? `Plan ${miles(plan)} mi · ${miles(Math.abs(result.km - plan))} mi ${result.km >= plan ? "over" : "under"} plan` : "No planned distance"}</p>
       </section>}</div>
   </div>;
