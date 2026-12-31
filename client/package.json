@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo --config vite.demo.config.js",
     "lint": "eslint .",
-    "test": "node ../scripts/run-tests.mjs test/metrics.test.js test/workspaceScope.test.js test/demo.test.js test/pickerOptions.test.js test/gpx.test.js",
+    "test": "node ../scripts/run-tests.mjs test/metrics.test.js test/workspaceScope.test.js test/demo.test.js test/pickerOptions.test.js test/gpx.test.js test/fit.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
