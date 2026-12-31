@@ -262,7 +262,15 @@ export function CoachWorkouts() {
 function SubmissionForm({ assignment, close, save, busy }) {
   const [status, setStatus] = useState(assignment.status === "assigned" ? "completed" : assignment.status);
   const [durationError, setDurationError] = useState("");
-  const parts = durationParts(assignment.durationSeconds);
+  const [mileageDraft, setMileageDraft] = useState(assignment.actualDistanceKm == null ? "" : String(assignment.actualDistanceKm / kmPerMile));
+  const [parts, setParts] = useState(() => durationParts(assignment.durationSeconds).map(String));
+  function applyActivity(km, seconds) {
+    if (busy || status !== "completed" || !Number.isFinite(km) || km <= 0 || km > 500 || !Number.isSafeInteger(seconds) || seconds < 1 || seconds >= 86400) return false;
+    setMileageDraft(String(Number((km / kmPerMile).toFixed(3))));
+    setParts(durationParts(seconds).map(String));
+    setDurationError("");
+    return true;
+  }
   const durationFields = ["Hours", "Minutes", "Seconds"];
   return (
     <form className="border-t border-slate-200 pt-4" onSubmit={(event) => {
@@ -290,7 +298,7 @@ function SubmissionForm({ assignment, close, save, busy }) {
     }}>
       <fieldset disabled={busy} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="min-w-0 sm:col-span-2"><Preview plan={personalizedWorkout(assignment).plannedDistanceKm} /></div>
+          <div className="min-w-0 sm:col-span-2"><Preview plan={personalizedWorkout(assignment).plannedDistanceKm} canApply={!busy && status === "completed"} onApply={applyActivity} /></div>
           <Field title="Status">
             <select value={status} onChange={(event) => setStatus(event.target.value)} className={input}>
               <option value="completed">Completed</option>
@@ -299,7 +307,7 @@ function SubmissionForm({ assignment, close, save, busy }) {
             </select>
           </Field>
           <Field title="Actual mileage"><input name="actualMiles" type="number" min="0" step="any"
-            defaultValue={assignment.actualDistanceKm == null ? "" : assignment.actualDistanceKm / kmPerMile}
+            value={mileageDraft} onChange={event => setMileageDraft(event.target.value)}
             required={status === "completed"} className={input} /></Field>
           <fieldset aria-describedby={durationError ? "duration-error" : undefined}>
             <legend className="mb-1 text-sm font-semibold text-slate-700">Duration {status === "completed" ? "(required)" : "(optional)"}</legend>
@@ -307,9 +315,9 @@ function SubmissionForm({ assignment, close, save, busy }) {
               {durationFields.map((field, index) => (
                 <Field key={field} title={field}>
                   <input name={`duration${field}`} type="number" inputMode="numeric" min="0"
-                    max={index ? 59 : undefined} step="1" placeholder="0" defaultValue={parts[index]}
+                    max={index ? 59 : undefined} step="1" placeholder="0" value={parts[index]}
                     aria-invalid={durationError ? true : undefined}
-                    onChange={() => setDurationError("")} className={input} />
+                    onChange={event => { setParts(previous => previous.map((item, i) => i === index ? event.target.value : item)); setDurationError(""); }} className={input} />
                 </Field>
               ))}
             </div>
